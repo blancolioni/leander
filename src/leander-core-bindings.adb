@@ -221,7 +221,8 @@ package body Leander.Core.Bindings is
       declare
          Builder : Leander.Core.Alts.Compiler.Builder;
       begin
-         Builder.Initialize (Types, Env);
+         Builder.Initialize
+           (Types, Leander.Environment.Constant_Reference (Env));
          declare
             Name : constant String := Core.To_String (This.Name);
          begin
