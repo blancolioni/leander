@@ -4,6 +4,7 @@ with Leander.Allocator;
 with Leander.Core.Alts.Compiler;
 with Leander.Core.Expressions;
 with Leander.Core.Patterns;
+with Leander.Environment;
 
 package body Leander.Core.Bindings is
 
@@ -221,7 +222,15 @@ package body Leander.Core.Bindings is
       declare
          Builder : Leander.Core.Alts.Compiler.Builder;
       begin
-         Builder.Initialize (Types, Env);
+
+         --  Builder is local to this call, so it can't outlive Env: a
+         --  conversion would check that Env's environment lives as long as
+         --  Constant_Reference, which an environment declared in a
+         --  subprogram doesn't.
+
+         Builder.Initialize
+           (Types,
+            Leander.Environment.Constant_Reference'(Env.all'Unchecked_Access));
          declare
             Name : constant String := Core.To_String (This.Name);
          begin

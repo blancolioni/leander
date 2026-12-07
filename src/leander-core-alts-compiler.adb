@@ -200,7 +200,7 @@ package body Leander.Core.Alts.Compiler is
    procedure Initialize
      (This      : in out Builder'Class;
       Context   : Leander.Core.Inference.Inference_Context'Class;
-      Env       : Leander.Environment.Reference)
+      Env       : Leander.Environment.Constant_Reference)
    is
    begin
       This.Context := Leander.Core.Inference.Inference_Context (Context);

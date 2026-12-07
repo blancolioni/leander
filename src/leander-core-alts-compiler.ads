@@ -15,7 +15,7 @@ package Leander.Core.Alts.Compiler is
    procedure Initialize
      (This      : in out Builder'Class;
       Context   : Leander.Core.Inference.Inference_Context'Class;
-      Env       : Leander.Environment.Reference);
+      Env       : Leander.Environment.Constant_Reference);
 
    procedure Add_Name
      (This : in out Builder'Class;
@@ -66,7 +66,7 @@ private
    type Builder is tagged
       record
          Context      : Leander.Core.Inference.Inference_Context;
-         Env          : Leander.Environment.Reference;
+         Env          : Leander.Environment.Constant_Reference;
          Names        : Varid_Vectors.Vector;
          Compare_Mode : Boolean := False;
          Newtype_Mode : Boolean := False;

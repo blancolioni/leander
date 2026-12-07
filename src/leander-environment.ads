@@ -16,6 +16,8 @@ package Leander.Environment is
 
    type Reference is access all Abstraction'Class;
 
+   type Constant_Reference is access constant Abstraction'Class;
+
    type Type_Class_Array is
      array (Positive range <>) of Leander.Core.Type_Classes.Reference;
 
