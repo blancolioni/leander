@@ -4,6 +4,7 @@ with Leander.Allocator;
 with Leander.Core.Alts.Compiler;
 with Leander.Core.Expressions;
 with Leander.Core.Patterns;
+with Leander.Environment;
 
 package body Leander.Core.Bindings is
 
