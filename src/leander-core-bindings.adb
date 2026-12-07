@@ -222,8 +222,15 @@ package body Leander.Core.Bindings is
       declare
          Builder : Leander.Core.Alts.Compiler.Builder;
       begin
+
+         --  Builder is local to this call, so it can't outlive Env: a
+         --  conversion would check that Env's environment lives as long as
+         --  Constant_Reference, which an environment declared in a
+         --  subprogram doesn't.
+
          Builder.Initialize
-           (Types, Leander.Environment.Constant_Reference (Env));
+           (Types,
+            Leander.Environment.Constant_Reference'(Env.all'Unchecked_Access));
          declare
             Name : constant String := Core.To_String (This.Name);
          begin
