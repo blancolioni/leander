@@ -220,7 +220,7 @@ package body Leander.Handles is
       --  The expression is parsed in the environment it is evaluated in:
       --  record syntax in it asks that environment about field labels,
       --  and what the parser generates names that module's keys (#222).
-      This.Context.New_Environment (This.Env);
+      This.Context.Enter_Module (This.Env);
       Leander.Prelude_Names.Set_Compiling (This.Env.Name);
       Do_Compile;
       Leander.Prelude_Names.Set_Compiling (Enclosing);
@@ -732,7 +732,7 @@ package body Leander.Handles is
    begin
       --  Transient types only; the result is a formatted string (ADR 0001).
       Leander.Core.Types.Begin_Scratch;
-      This.Context.New_Environment (This.Env);
+      This.Context.Enter_Module (This.Env);
       Leander.Prelude_Names.Set_Compiling (This.Env.Name);
       return Result : constant String := Do_Infer_Type do
          Leander.Prelude_Names.Set_Compiling (Enclosing);

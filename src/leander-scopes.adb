@@ -80,9 +80,11 @@ package body Leander.Scopes is
    -- New_Scope --
    ---------------
 
-   function New_Scope return Reference is
+   function New_Scope (Self : String) return Reference is
    begin
-      return new Instance;
+      return Scope : constant Reference := new Instance do
+         Scope.Self := To_Unbounded_String (Self);
+      end return;
    end New_Scope;
 
    -------------
@@ -126,7 +128,15 @@ package body Leander.Scopes is
                Simple    : constant String :=
                              Written (Split + 1 .. Written'Last);
             begin
-               if This.Modules.Contains (Qualifier) then
+               if This.Modules.Contains (Qualifier)
+                 and then
+                   (Qualifier /= This.Self
+                    or else This.Modules.Element (Qualifier).Is_Exported
+                              (Simple, Exported_Space))
+               then
+                  --  An import's alias may be the module's own name too.
+                  --  Then a name the import exports is the import's, and
+                  --  any other is this module's own, below.
                   declare
                      Env : constant Leander.Environment.Reference :=
                              This.Modules (Qualifier);
@@ -160,6 +170,12 @@ package body Leander.Scopes is
                              & Simple);
                      end if;
                   end;
+                  return;
+               elsif Qualifier = This.Self then
+                  --  The module's own name, qualifying a name it declares
+                  --  (section 5.5.1; #221). It means what the bare name
+                  --  means, which is decided as it is for the bare name.
+                  Name := To_Unbounded_String (Simple);
                   return;
                end if;
             end;

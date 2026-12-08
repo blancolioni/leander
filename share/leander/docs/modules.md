@@ -327,8 +327,23 @@ once the declarations are all in, unless it is then one of:
 - a machine primitive (`Core.Types.Is_Primitive_Name`: `Char`, `Int`,
   `Integer`, `Float`, `Double`).
 
-A qualified name needs none of this: `Resolve` has already checked it
-against the module it names.
+A name qualified by an import needs none of this: `Resolve` has already
+checked it against the module it names. Two qualifiers name no import:
+
+- A module may qualify its own names with its own name (Haskell 2010,
+  section 5.5.1; #221). Each scope table knows its module's name
+  (`Scopes.New_Scope (Self)`), and `Resolve` gives `M.x` inside module
+  `M` the bare `x`, which is then checked as the bare name is, deferred
+  check included. An import whose alias is also the module's own name
+  comes first, for the names it exports.
+- The Prelude's qualifier reaches the machine primitives, as in `P.Char`,
+  which the Prelude cannot list as exports because no module declares
+  them (#224).
+
+An expression evaluated in a loaded module, at the REPL or with `-e`, is
+parsed with that module's scope table: each loaded module keeps the one it
+was parsed with, and `Enter_Module` sets it on the context. So
+`Prelude.foldr` works at the `Prelude>` prompt.
 
 ## Export lists
 

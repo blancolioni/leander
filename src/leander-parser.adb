@@ -50,6 +50,9 @@ package body Leander.Parser is
          Hash     : Interfaces.Unsigned_64 := 0;
          Hashed   : Boolean := False;
          --  Module_Hash for Env, once it has been asked for.
+         Scope    : Leander.Scopes.Reference;
+         --  The scope table Env was parsed with, for what is parsed in
+         --  Env later (#221).
       end record;
 
    package Module_Import_Maps is
@@ -120,9 +123,16 @@ package body Leander.Parser is
    procedure Remember
      (Name     : String;
       Env      : Leander.Environment.Reference;
+      Scope    : Leander.Scopes.Reference;
       Full     : String;
       Identity : String;
       Image    : String := "");
+
+   function Scope_Of
+     (Env : Leander.Environment.Reference)
+      return Leander.Scopes.Reference;
+   --  The scope table the loaded module Env was parsed with, or null when
+   --  Env is not the current module of its name.
 
    Loading_Modules   : Module_Name_Sets.Set;
    --  Modules whose parse is in progress, so that a cycle is a diagnostic
@@ -485,6 +495,7 @@ package body Leander.Parser is
    procedure Remember
      (Name     : String;
       Env      : Leander.Environment.Reference;
+      Scope    : Leander.Scopes.Reference;
       Full     : String;
       Identity : String;
       Image    : String := "")
@@ -500,7 +511,8 @@ package body Leander.Parser is
           Image         =>
             Ada.Strings.Unbounded.To_Unbounded_String (Image),
           Hash          => 0,
-          Hashed        => False));
+          Hashed        => False,
+          Scope         => Scope));
       Known_Modules.Include (Name);
       if Full /= "" then
          Loaded_Path_Map.Include (Full, Name);
@@ -614,7 +626,7 @@ package body Leander.Parser is
          end;
 
          Loading_Modules.Exclude (Module);
-         Remember (Module, Env, Full, Identity,
+         Remember (Module, Env, Context.Scope, Full, Identity,
                    Image => (if From_Image then Image else ""));
          Close;
 
@@ -904,6 +916,19 @@ package body Leander.Parser is
       This.Env := Env;
    end New_Environment;
 
+   ------------------
+   -- Enter_Module --
+   ------------------
+
+   procedure Enter_Module
+     (This : in out Parse_Context'Class;
+      Env  : Leander.Environment.Reference)
+   is
+   begin
+      This.Env := Env;
+      This.Scope := Scope_Of (Env);
+   end Enter_Module;
+
    ----------------------
    -- Parse_Expression --
    ----------------------
@@ -1046,6 +1071,26 @@ package body Leander.Parser is
 
       return To_String (Result);
    end Scan_Qualified_Name;
+
+   --------------
+   -- Scope_Of --
+   --------------
+
+   function Scope_Of
+     (Env : Leander.Environment.Reference)
+      return Leander.Scopes.Reference
+   is
+   begin
+      if Env = null or else not Loaded_Module_Map.Contains (Env.Name) then
+         return null;
+      end if;
+
+      declare
+         Item : constant Loaded_Module := Loaded_Module_Map (Env.Name);
+      begin
+         return (if Item.Env = Env then Item.Scope else null);
+      end;
+   end Scope_Of;
 
    ---------------
    -- Set_Scope --
