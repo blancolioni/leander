@@ -82,6 +82,15 @@ labels above its declaration. The labels are part of a data type's `.skix`
 encoding, written after the constructors so that an older image still
 decodes, with none.
 
+## Strictness flags
+
+A field may carry a strictness flag, positionally (`data P = P !Int Int`)
+or in a record (`{ focus :: !a }`). The flag is accepted and, for now,
+ignored: the constructor is as lazy in that field as in any other, so
+`P undefined 1` is not bottom (#188). Making it strict, as Haskell 2010
+section 4.2.1 asks, is #201. A newtype's field cannot be strict (section
+4.2.3), and saying so is reported.
+
 ## Pattern matching compilation
 
 Pattern matching on constructors is compiled by the alts compiler

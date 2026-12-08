@@ -384,6 +384,29 @@ package body Leander.Parser.Declarations is
       --  A label shared by several constructors has the same type in each
       --  (Haskell 2010, section 4.2.1).
 
+      function At_Strictness_Flag return Boolean
+      is (Tok = Tok_Identifier and then Tok_Text = "!");
+
+      procedure Skip_Strictness_Flag;
+      --  A field's strictness flag (Haskell 2010, section 4.2.1) is
+      --  accepted, and for now has no effect: the constructor is as lazy
+      --  in that field as in any other (#188; #201 is to make it strict).
+      --  A newtype's field cannot have one (section 4.2.3).
+
+      --------------------------
+      -- Skip_Strictness_Flag --
+      --------------------------
+
+      procedure Skip_Strictness_Flag is
+      begin
+         if At_Strictness_Flag then
+            if Is_Newtype then
+               Error ("a newtype's field cannot be strict");
+            end if;
+            Scan;
+         end if;
+      end Skip_Strictness_Flag;
+
       ----------------------
       -- Check_Field_Type --
       ----------------------
@@ -451,10 +474,7 @@ package body Leander.Parser.Declarations is
                end if;
                Scan;
 
-               --  A strictness flag is accepted, and has no effect.
-               if Tok = Tok_Identifier and then Tok_Text = "!" then
-                  Scan;
-               end if;
+               Skip_Strictness_Flag;
 
                declare
                   Field_Type : constant Leander.Syntax.Types.Reference :=
@@ -537,7 +557,10 @@ package body Leander.Parser.Declarations is
                      Parse_Fields (Con_Args, Labels);
                   else
                      while Tok_Indent > Indent
-                       and then Parser.Types.At_Atomic_Type loop
+                       and then (Parser.Types.At_Atomic_Type
+                                 or else At_Strictness_Flag)
+                     loop
+                        Skip_Strictness_Flag;
                         Con_Args.Append
                           (Parser.Types.Parse_Atomic_Type (Context));
                      end loop;

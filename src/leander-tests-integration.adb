@@ -1575,6 +1575,29 @@ package body Leander.Tests.Integration is
       --  A constraint provides its superclasses (issue #129)
 
       Test_Module
+        ("module: a strict field",
+         Test_Root & "test_55_strict_fields.hs",
+         "sfPair", "3",
+         Handle);
+      Test_Module
+        ("module: a strict polymorphic field",
+         Test_Root & "test_55_strict_fields.hs",
+         "sfOne", "9",
+         Handle);
+      Test_Module
+        ("module: a strict parenthesised field",
+         Test_Root & "test_55_strict_fields.hs",
+         "sfBox", "5",
+         Handle);
+      Test_Module
+        ("module: a strict record field",
+         Test_Root & "test_55_strict_fields.hs",
+         "sfFocused", "7",
+         Handle);
+      Test_Module_Reports
+        ("module: a strict newtype field is reported",
+         Test_Root & "test_55_strict_newtype.hs");
+      Test_Module
         ("module: superclass: scSameInt",
          Test_Root & "test_33_superclasses.hs",
          "scSameInt", "K",
