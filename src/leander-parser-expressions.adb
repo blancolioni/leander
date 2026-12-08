@@ -45,6 +45,16 @@ package body Leander.Parser.Expressions is
 
    function At_Atomic_Expression return Boolean;
 
+   function Parse_Infix_Expression
+     (Context          : Parse_Context'Class;
+      Left_Section     : Boolean;
+      Section_Operator : out Ada.Strings.Unbounded.Unbounded_String)
+      return Leander.Syntax.Expressions.Reference;
+   --  An infix expression.  If Left_Section, an operator followed by ')'
+   --  ends it as a left section (Haskell 2010, section 3.5): the result
+   --  is the operand e of (e op), and Section_Operator is op.  Otherwise,
+   --  or if there is no section, Section_Operator is empty.
+
    function Parse_Plain_Atomic_Expression
      (Context : Parse_Context'Class)
       return Leander.Syntax.Expressions.Reference;
@@ -771,9 +781,25 @@ package body Leander.Parser.Expressions is
          end if;
 
          declare
-            First : constant Reference := Parse_Expression (Context);
+            Section : Ada.Strings.Unbounded.Unbounded_String;
+            First   : constant Reference :=
+                        Parse_Infix_Expression (Context, True, Section);
          begin
-            if Tok = Tok_Right_Paren then
+            if Ada.Strings.Unbounded.Length (Section) > 0 then
+               --  (e op) is (op) e.
+               Scan;   --  past ')'
+               declare
+                  Name : constant String :=
+                           Ada.Strings.Unbounded.To_String (Section);
+               begin
+                  return Application
+                    (Loc,
+                     (if Is_Constructor (Name)
+                      then Constructor (Loc, Name)
+                      else Variable (Loc, Name)),
+                     First);
+               end;
+            elsif Tok = Tok_Right_Paren then
                Scan;
                return First;
             elsif Tok = Tok_Comma then
@@ -957,6 +983,21 @@ package body Leander.Parser.Expressions is
      (Context : Parse_Context'Class)
    return Leander.Syntax.Expressions.Reference
    is
+      Section : Ada.Strings.Unbounded.Unbounded_String;
+   begin
+      return Parse_Infix_Expression (Context, False, Section);
+   end Parse_Expression;
+
+   ----------------------------
+   -- Parse_Infix_Expression --
+   ----------------------------
+
+   function Parse_Infix_Expression
+     (Context          : Parse_Context'Class;
+      Left_Section     : Boolean;
+      Section_Operator : out Ada.Strings.Unbounded.Unbounded_String)
+      return Leander.Syntax.Expressions.Reference
+   is
       use Leander.Syntax.Expressions;
 
       package Expression_Stacks is
@@ -1056,6 +1097,8 @@ package body Leander.Parser.Expressions is
 
    begin
 
+      Section_Operator := Ada.Strings.Unbounded.Null_Unbounded_String;
+
       Push_Value (Parse_Left_Expression (Context));
 
       while At_Operator loop
@@ -1063,6 +1106,20 @@ package body Leander.Parser.Expressions is
             Name     : constant String := Scan_Identifier;
          begin
             Push_Operator (Name);
+
+            if Left_Section and then Tok = Tok_Right_Paren then
+               --  (e op) is legal only if e op x parses as (e) op x:
+               --  pushing op must have reduced every operator in e.
+               if Natural (Operator_Stack.Length) > 1 then
+                  Error ("the operand of a section with '" & Name
+                         & "' must bind more tightly than it");
+               end if;
+               Operator_Stack.Delete_Last;
+               Section_Operator :=
+                 Ada.Strings.Unbounded.To_Unbounded_String (Name);
+               exit;
+            end if;
+
             Push_Value (Parse_Left_Expression (Context));
          end;
       end loop;
@@ -1072,7 +1129,7 @@ package body Leander.Parser.Expressions is
       end loop;
 
       return Value_Stack.First_Element;
-   end Parse_Expression;
+   end Parse_Infix_Expression;
 
    ---------------------------
    -- Parse_Left_Expression --

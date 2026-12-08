@@ -1674,6 +1674,64 @@ package body Leander.Tests.Integration is
         ("module: an unclosed list comprehension is reported",
          Test_Root & "test_56_comprehension_unclosed.hs");
       Test_Module
+        ("module: a left section",
+         Test_Root & "test_57_left_sections.hs",
+         "lsTimes", "12",
+         Handle);
+      Test_Module
+        ("module: a left section of (-)",
+         Test_Root & "test_57_left_sections.hs",
+         "lsMinus", "7",
+         Handle);
+      Test_Module
+        ("module: a left section of (/=)",
+         Test_Root & "test_57_left_sections.hs",
+         "lsNotEqual", "2",
+         Handle);
+      Test_Module
+        ("module: a right section with backticks",
+         Test_Root & "test_57_left_sections.hs",
+         "lsElem", "2",
+         Handle);
+      Test_Module
+        ("module: a left section with backticks",
+         Test_Root & "test_57_left_sections.hs",
+         "lsBacktick", "2",
+         Handle);
+      Test_Module
+        ("module: a left section of a constructor",
+         Test_Root & "test_57_left_sections.hs",
+         "lsCons", "3",
+         Handle);
+      Test_Module
+        ("module: a left section's operand binds more tightly",
+         Test_Root & "test_57_left_sections.hs",
+         "lsOperand", "7",
+         Handle);
+      Test_Module
+        ("module: a left section of a left-associative operator",
+         Test_Root & "test_57_left_sections.hs",
+         "lsLeftAssoc", "5",
+         Handle);
+      Test_Module
+        ("module: a left section of a parenthesised operand",
+         Test_Root & "test_57_left_sections.hs",
+         "lsParenthesised", "9",
+         Handle);
+      Test_Module
+        ("module: a left section of an application",
+         Test_Root & "test_57_left_sections.hs",
+         "lsApplied", "10",
+         Handle);
+      Test_Module
+        ("module: a left section of a section",
+         Test_Root & "test_57_left_sections.hs",
+         "lsCompose", "11",
+         Handle);
+      Test_Module_Reports
+        ("module: a left section whose operand binds less tightly",
+         Test_Root & "test_57_section_precedence.hs");
+      Test_Module
         ("module: superclass: scSameInt",
          Test_Root & "test_33_superclasses.hs",
          "scSameInt", "K",
