@@ -303,6 +303,18 @@ package body Leander.Environment is
       Key   : String;
       Space : Export_Space);
 
+   overriding function Reexported_Names
+     (This  : Instance;
+      Space : Export_Space)
+      return Leander.Names.Name_Array;
+
+   overriding function Reexport_Key
+     (This  : Instance;
+      Name  : String;
+      Space : Export_Space)
+      return String
+   is (This.Reexports (Space).Element (Name));
+
    overriding function Holds
      (This  : Instance;
       Name  : String;
@@ -524,6 +536,27 @@ package body Leander.Environment is
       This.Reexports (Space).Include (Name, Key);
    end Add_Reexport;
 
+   ----------------------
+   -- Reexported_Names --
+   ----------------------
+
+   overriding function Reexported_Names
+     (This  : Instance;
+      Space : Export_Space)
+      return Leander.Names.Name_Array
+   is
+      Result : Leander.Names.Name_Array
+                 (1 .. Natural (This.Reexports (Space).Length));
+      Count  : Natural := 0;
+   begin
+      for Position in This.Reexports (Space).Iterate loop
+         Count := Count + 1;
+         Result (Count) :=
+           Leander.Names.To_Leander_Name (String_Maps.Key (Position));
+      end loop;
+      return Result;
+   end Reexported_Names;
+
    ----------------
    -- Export_Key --
    ----------------
@@ -742,7 +775,7 @@ package body Leander.Environment is
       L : constant Leander.Names.Leander_Name :=
             Leander.Names.To_Leander_Name (This.Local_Name (Name));
    begin
-      --  A module loaded from a full-coverage .skix image has no binding
+      --  A module built from its .skix image has no binding
       --  group at all, so the null check is not merely defensive here.
       return This.Values.Contains (L)
         or else (This.Bindings /= null
@@ -1456,7 +1489,7 @@ package body Leander.Environment is
       --  Calculus machinery. Stored as an ordinary value under a synthetic
       --  name, so it travels through a .skix image exactly like any other
       --  compiled value (see issue #65) with no changes needed to
-      --  Dump_Module/Try_Load_Image.
+      --  Dump_Module or Leander.Images.
       --
       --  This must run here, not at Type_Class/parse time: a default body
       --  can reference ordinary top-level bindings (e.g. Eq's "/=" default
@@ -2183,8 +2216,13 @@ package body Leander.Environment is
          else
             declare
                use type Leander.Core.Bindings.Reference;
+               use type Leander.Core.Binding_Groups.Reference;
+               --  A module built from its image has no bindings: what it
+               --  declares is in the image, and only what it imported is
+               --  left to find here (#167).
                Binding : constant Leander.Core.Bindings.Reference :=
-                           This.Bindings.Lookup (L);
+                           (if This.Bindings = null then null
+                            else This.Bindings.Lookup (L));
             begin
                if Binding = null then
                   for Import of This.Imports loop

@@ -18,4 +18,18 @@ private package Leander.Parser.Modules is
    --  this module's own source, which is the first place an import
    --  declaration looks for the module it names.
 
+   function Load_Image
+     (Context  : in out Parse_Context'Class;
+      Name     : String;
+      Source   : String;
+      Image    : String;
+      From_Dir : String)
+      return Leander.Environment.Reference;
+   --  The module Name, whose header Scan_Module_Header has consumed, built
+   --  from the image at Image instead of compiled from Source; or null,
+   --  if that image is not for Source as it is now, or for the modules it
+   --  imports as they are now. The image's import declarations are made
+   --  as the source's would be, which loads those modules, and then what
+   --  the module declares is taken from the image (#167).
+
 end Leander.Parser.Modules;

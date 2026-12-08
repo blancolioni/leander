@@ -1,3 +1,5 @@
+private with Ada.Containers.Indefinite_Hashed_Maps;
+private with Ada.Strings.Hash;
 private with Ada.Strings.Unbounded;
 private with Leander.Environment;
 with Leander.Errors;
@@ -83,8 +85,11 @@ package Leander.Handles is
       return String;
 
    procedure Load_Module
-     (This : in out Instance'Class;
-      Path : String);
+     (This        : in out Instance'Class;
+      Path        : String;
+      From_Source : Boolean := False);
+   --  Load the module at Path, as Leander.Parser.Load_Module does, and
+   --  make it the handle's module.
 
    procedure Dump_Module
      (This        : in out Instance'Class;
@@ -101,19 +106,22 @@ package Leander.Handles is
    --  no Type_Env entry) is written with no annotation.
    --
    --  Source_Path names the file the module was compiled from. The image
-   --  records its full name, size and modification time, and is loaded
-   --  later only for exactly that file (Image_Matches_Source).
+   --  records its full name and contents, and a hash of it and of every
+   --  module it imports, and is loaded later only for exactly that file
+   --  with those imports (Leander.Parser.Load_Module). The module must
+   --  have been compiled, not built from its own image.
 
    function Image_Matches_Source
      (Image_Path  : String;
       Source_Path : String)
       return Boolean;
    --  Whether the image at Image_Path was written for Source_Path as it is
-   --  now: the same full name, size and modification time. False for an
-   --  image that records no source (one from before this check), one that
-   --  is unreadable, and one for another file or another version of this
-   --  one. Reads only the image's annotations, not its cells, so it is
-   --  cheap to ask before loading.
+   --  now: the same full name and the same contents, whenever the file was
+   --  written. False for an image that records no source, or another
+   --  version of the record, one that is unreadable, and one for another
+   --  file or other contents. Reads only the image's annotations, not its
+   --  cells. Whether the modules it imports are as they were is decided
+   --  when it is loaded.
 
    function User_Data
      (This : Instance'Class)
@@ -188,6 +196,14 @@ package Leander.Handles is
 private
 
    type Context_Reference is access all Leander.Parser.Parse_Context;
+
+   package Image_Maps is
+     new Ada.Containers.Indefinite_Hashed_Maps
+       (Key_Type        => String,
+        Element_Type    => Leander.Environment.Reference,
+        Hash            => Ada.Strings.Hash,
+        Equivalent_Keys => "=",
+        "="             => Leander.Environment."=");
    type User_Data_Reference is access all Leander.User_Data_Interface'Class;
 
    type Foreign_Value (Class : Foreign_Type_Class := Unit_Type) is
@@ -223,6 +239,9 @@ private
          Echo        : Boolean := True;
          Reported    : Leander.Errors.Diagnostic_Vectors.Vector;
          --  What the last operation reported.
+         Images      : Image_Maps.Map;
+         --  The images whose values the machine holds, and the module
+         --  each was read for (Read_Images).
       end record;
 
    function Echo

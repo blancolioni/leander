@@ -63,8 +63,10 @@ begin
                             Module_Name, "skix");
          H : Leander.Handle := Leander.Create (Core_Size);
       begin
-         H.Load_Module (Source_Path);
-         H.Dump_Module (Image_Path, Source_Path, Module_Name);
+         --  Compiled, even if it has an image already: an image can't be
+         --  written from one.
+         H.Load_Module (Source_Path, From_Source => True);
+         H.Dump_Module (Image_Path, Source_Path, H.Current_Environment);
          Ada.Text_IO.Put_Line ("Wrote " & Image_Path);
          H.Close;
       end;

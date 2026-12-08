@@ -1,10 +1,94 @@
 with Ada.Calendar;
 with Ada.Directories;
-with Interfaces;
+with Ada.Streams.Stream_IO;
 
 with Leander.Byte_Buffers;
 
 package body Leander.Source_Records is
+
+   use type Interfaces.Unsigned_64;
+
+   FNV_Prime : constant Digest := 16#0000_0100_0000_01B3#;
+
+   function Contents_Digest (Path : String) return Digest;
+   --  The digest of the file at Path's contents.
+
+   ---------
+   -- Add --
+   ---------
+
+   function Add
+     (D     : Digest;
+      Bytes : Ada.Streams.Stream_Element_Array)
+      return Digest
+   is
+      Result : Digest := D;
+   begin
+      for B of Bytes loop
+         Result := (Result xor Digest (B)) * FNV_Prime;
+      end loop;
+      return Result;
+   end Add;
+
+   ---------
+   -- Add --
+   ---------
+
+   function Add
+     (D : Digest;
+      S : String)
+      return Digest
+   is
+      Result : Digest := D;
+   begin
+      for Ch of S loop
+         Result := (Result xor Digest (Character'Pos (Ch))) * FNV_Prime;
+      end loop;
+      return Result;
+   end Add;
+
+   --------------------
+   -- Content_Record --
+   --------------------
+
+   function Content_Record
+     (Source_Path : String)
+      return Ada.Streams.Stream_Element_Array
+   is
+      W : Leander.Byte_Buffers.Writer;
+   begin
+      W.Put_String (Ada.Directories.Full_Name (Source_Path));
+      W.Put_U64
+        (Interfaces.Unsigned_64 (Ada.Directories.Size (Source_Path)));
+      W.Put_U64 (Contents_Digest (Source_Path));
+      return W.To_Bytes;
+   end Content_Record;
+
+   ---------------------
+   -- Contents_Digest --
+   ---------------------
+
+   function Contents_Digest (Path : String) return Digest is
+      use Ada.Streams;
+      File   : Stream_IO.File_Type;
+      Buffer : Stream_Element_Array (1 .. 65_536);
+      Last   : Stream_Element_Offset;
+      Result : Digest := Empty_Digest;
+   begin
+      Stream_IO.Open (File, Stream_IO.In_File, Path);
+      while not Stream_IO.End_Of_File (File) loop
+         Stream_IO.Read (File, Buffer, Last);
+         Result := Add (Result, Buffer (1 .. Last));
+      end loop;
+      Stream_IO.Close (File);
+      return Result;
+   exception
+      when others =>
+         if Stream_IO.Is_Open (File) then
+            Stream_IO.Close (File);
+         end if;
+         raise;
+   end Contents_Digest;
 
    -------------------
    -- Source_Record --

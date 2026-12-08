@@ -16,6 +16,7 @@ with Leander.Data_Types;
 with Leander.Data_Types.Serialize;
 with Leander.Environment;
 with Leander.Handles;
+with Leander.Parser;
 with Leander.Primitives;
 with Leander.Resources;
 
@@ -33,7 +34,12 @@ package body Leander.Tests.Images is
    procedure Test_Export_Round_Trip;
 
    procedure Test_Source_Record;
-   --  An image is loaded only for exactly the source it records (#183).
+   --  An image is loaded only for exactly the source it records (#183),
+   --  as its contents are now (#167).
+
+   procedure Test_Module_Images;
+   --  Any module is built from its image, if it has one for its source and
+   --  its imports as they are now (#167).
 
    Prelude_Source : constant String :=
                       Leander.Resources.Resource_Path & "modules/Prelude.hs";
@@ -278,7 +284,7 @@ package body Leander.Tests.Images is
       --  full declarative-metadata marker (see issue #65), builds Env
       --  straight from the image -- classes, instance facts, data types,
       --  and fixity all decoded rather than reparsed -- and never opens
-      --  Prelude.hs at all (Leander.Handles.Create / Try_Load_Image). This
+      --  Prelude.hs at all (Leander.Parser.Load_Module). This
       --  writes to that real resource path (not a scratch path) so a
       --  second, independent Create actually exercises that lookup.
       declare
@@ -304,6 +310,10 @@ package body Leander.Tests.Images is
                Leander.Handles.Image_Matches_Source
                  (Image_Path, Prelude_Source));
 
+         --  The Prelude compiled above is still loaded, and would do for
+         --  every handle from now on, so the image would never be asked.
+         Leander.Parser.Forget_Module ("Prelude");
+
          --  A type synonym is erased before anything runs, so an image's
          --  values hold no trace of one; it travels as its own annotation
          --  instead.  The table is global and never cleared, so proving
@@ -317,6 +327,8 @@ package body Leander.Tests.Images is
          begin
             Test ("Prelude.skix: the Prelude declares a synonym to begin with",
                   Had_Synonym);
+            Test ("Prelude.skix: the Prelude is built from its image",
+                  Leander.Parser.Image_Of_Module ("Prelude") /= "");
             Test ("Prelude.skix: a type synonym is restored from the image",
                   Leander.Core.Type_Synonyms.Exists (String_Id));
             Test ("Prelude.skix: Create uses a fresh image transparently",
@@ -380,10 +392,15 @@ package body Leander.Tests.Images is
          if Ada.Directories.Exists (Image_Path) then
             Ada.Directories.Delete_File (Image_Path);
          end if;
+
+         --  A handle reads the values of the Prelude it is given, so the
+         --  Prelude built from the image now gone can't be given again.
+         Leander.Parser.Forget_Module ("Prelude");
       end;
 
       Test_Export_Round_Trip;
       Test_Source_Record;
+      Test_Module_Images;
    end Run_Tests;
 
    -----------------------------
@@ -396,7 +413,8 @@ package body Leander.Tests.Images is
                  "./share/leander/tests/integration/modules/Hidden.hs";
       Hr     : Skit.Handles.Handle;
 
-      Recorded_Name : Boolean := False;
+      Recorded_Name   : Boolean := False;
+      Imports_Prelude : Boolean := False;
 
       Saw_Meta   : Boolean := False;
       Restricted : Boolean := False;
@@ -424,24 +442,54 @@ package body Leander.Tests.Images is
 
          Saw_Meta := True;
 
-         --  Decoded by hand rather than through Try_Load_Image, which
-         --  only ever runs for the Prelude: what is under test is the
-         --  payload itself.
-         if BB.Get_U8 (Bytes, C) = 5 then
-            --  The source record (#183): its full name, then its size, the
-            --  date and the nanoseconds of its modification time.
+         --  Decoded by hand: what is under test is the payload itself.
+         if BB.Get_U8 (Bytes, C) = 6 then
+            --  The source's content record (#167): its full name, then its
+            --  size and the digest of its contents; then the hash of it
+            --  and its imports, and the import declarations.
             Recorded_Name :=
               BB.Get_String (Bytes, C) = Ada.Directories.Full_Name (Source);
             declare
-               Size        : constant Interfaces.Unsigned_64 :=
-                               BB.Get_U64 (Bytes, C);
-               Year        : constant Natural := BB.Get_U32 (Bytes, C);
-               Month       : constant Natural := BB.Get_U8 (Bytes, C);
-               Day         : constant Natural := BB.Get_U8 (Bytes, C);
-               Nanoseconds : constant Interfaces.Unsigned_64 :=
-                               BB.Get_U64 (Bytes, C);
+               Size   : constant Interfaces.Unsigned_64 :=
+                          BB.Get_U64 (Bytes, C);
+               Digest : constant Interfaces.Unsigned_64 :=
+                          BB.Get_U64 (Bytes, C);
+               Hash   : constant Interfaces.Unsigned_64 :=
+                          BB.Get_U64 (Bytes, C);
+               Count  : constant Natural := BB.Get_U32 (Bytes, C);
             begin
-               pragma Unreferenced (Size, Year, Month, Day, Nanoseconds);
+               pragma Unreferenced (Size, Digest, Hash);
+               for I in 1 .. Count loop
+                  declare
+                     Module : constant String := BB.Get_String (Bytes, C);
+                     Alias  : constant String := BB.Get_String (Bytes, C);
+                     Qualified : constant Natural := BB.Get_U8 (Bytes, C);
+                     Listed    : constant Natural := BB.Get_U8 (Bytes, C);
+                     Hiding    : constant Natural := BB.Get_U8 (Bytes, C);
+                     Names  : constant Natural := BB.Get_U32 (Bytes, C);
+                  begin
+                     pragma Unreferenced (Alias, Qualified, Listed, Hiding);
+                     Imports_Prelude := Imports_Prelude
+                       or else Module = "Prelude";
+                     for J in 1 .. Names loop
+                        declare
+                           Name : constant String :=
+                                    BB.Get_String (Bytes, C);
+                           Sub  : constant Natural := BB.Get_U8 (Bytes, C);
+                        begin
+                           pragma Unreferenced (Name, Sub);
+                        end;
+                     end loop;
+                     for J in 1 .. BB.Get_U32 (Bytes, C) loop
+                        declare
+                           Name : constant String :=
+                                    BB.Get_String (Bytes, C);
+                        begin
+                           pragma Unreferenced (Name);
+                        end;
+                     end loop;
+                  end;
+               end loop;
             end;
 
             Restricted := BB.Get_U8 (Bytes, C) = 0;
@@ -490,6 +538,8 @@ package body Leander.Tests.Images is
 
       Test ("skix: a module's meta payload is present", Saw_Meta);
       Test ("skix: the payload names the module's source", Recorded_Name);
+      Test ("skix: the payload has the implicit Prelude import",
+            Imports_Prelude);
       Test ("skix: an export list survives the image", Restricted);
       Test ("skix: an exported name is in the restored list", Has_Public);
       Test ("skix: an unexported name is not", not Has_Secret);
@@ -557,18 +607,10 @@ package body Leander.Tests.Images is
          GNAT.OS_Lib.Set_File_Last_Modify_Time_Stamp (Path, Time);
       end Set_Time;
 
-      Written : GNAT.OS_Lib.OS_Time;
-
    begin
       --  The image's contents are some other module's: only the source
       --  it records is under test.
-      --  GNAT.OS_Lib sets a file's time only in whole seconds, while
-      --  Ada.Directories reads it more finely. Setting it once before the
-      --  image records it makes it a time that Set_Time can put back
-      --  exactly, so that each check below changes only what it says.
       Write_Text (Source, "-- one");
-      Written := GNAT.OS_Lib.File_Time_Stamp (Source);
-      Set_Time (Source, Written);
       declare
          H : Leander.Handle := Leander.Create;
       begin
@@ -580,25 +622,25 @@ package body Leander.Tests.Images is
       Test ("source record: an image is for its own source", Matches);
 
       Write_Text (Other, "-- one");
-      Set_Time (Other, Written);
       Test ("source record: not for another file of the same contents",
             not Matches (Other));
 
       Write_Text (Source, "-- one more");
-      Set_Time (Source, Written);
       Test ("source record: not after the source changes size",
             not Matches);
 
+      Write_Text (Source, "-- two");
+      Test ("source record: not after it changes and keeps its size",
+            not Matches);
+
       Write_Text (Source, "-- one");
-      Set_Time (Source, Written);
       Test ("source record: again once it is as it was", Matches);
 
-      --  A newer file, of the same size. A file system may keep times
-      --  only to the second, so wait for the next one.
-      delay 1.1;
-      Write_Text (Source, "-- two");
-      Test ("source record: not after the source is rewritten",
-            not Matches);
+      --  Copying a file or checking it out gives it a time of its own,
+      --  but it is the same source.
+      Set_Time (Source, GNAT.OS_Lib.GM_Time_Of (2001, 1, 1, 0, 0, 0));
+      Test ("source record: still, whatever the time it was written",
+            Matches);
 
       --  An image with no meta payload at all, as Skit writes one with no
       --  annotations, records no source.
@@ -627,5 +669,191 @@ package body Leander.Tests.Images is
       when E : others =>
          Error ("source record", Ada.Exceptions.Exception_Message (E));
    end Test_Source_Record;
+
+   ------------------------
+   -- Test_Module_Images --
+   ------------------------
+
+   procedure Test_Module_Images is
+      Fixtures : constant String :=
+                   "./share/leander/tests/integration/images/";
+      Dir      : constant String := "test_images";
+      Base     : constant String := Dir & "/ImgBase.hs";
+      Use_Path : constant String := Dir & "/ImgUse.hs";
+      Client   : constant String := Dir & "/ImgClient.hs";
+
+      Base_Text : Ada.Strings.Unbounded.Unbounded_String;
+      --  ImgBase.hs as it was when its image was written.
+
+      type Name_Access is access constant String;
+      Base_Name     : aliased constant String := "ImgBase.hs";
+      Use_Name      : aliased constant String := "ImgUse.hs";
+      Client_Name   : aliased constant String := "ImgClient.hs";
+      Fixture_Names : constant array (1 .. 3) of Name_Access :=
+                        [Base_Name'Access, Use_Name'Access,
+                         Client_Name'Access];
+
+      function Read_Text (Path : String) return String;
+      procedure Write_Text (Path, Text : String);
+
+      function From_Image (Name : String) return Boolean
+      is (Leander.Parser.Image_Of_Module (Name) /= "");
+
+      procedure Forget;
+      --  Forget the loaded modules, so that the next load loads them.
+
+      ------------
+      -- Forget --
+      ------------
+
+      procedure Forget is
+      begin
+         Leander.Parser.Forget_Module ("ImgBase");
+         Leander.Parser.Forget_Module ("ImgUse");
+         Leander.Parser.Forget_Module ("ImgClient");
+      end Forget;
+
+      ---------------
+      -- Read_Text --
+      ---------------
+
+      function Read_Text (Path : String) return String is
+         use Ada.Strings.Unbounded;
+         File   : Ada.Text_IO.File_Type;
+         Result : Unbounded_String;
+      begin
+         Ada.Text_IO.Open (File, Ada.Text_IO.In_File, Path);
+         while not Ada.Text_IO.End_Of_File (File) loop
+            Append (Result, Ada.Text_IO.Get_Line (File));
+            Append (Result, ASCII.LF);
+         end loop;
+         Ada.Text_IO.Close (File);
+         return To_String (Result);
+      end Read_Text;
+
+      ----------------
+      -- Write_Text --
+      ----------------
+
+      procedure Write_Text (Path, Text : String) is
+         File : Ada.Text_IO.File_Type;
+      begin
+         Ada.Text_IO.Create (File, Ada.Text_IO.Out_File, Path);
+         Ada.Text_IO.Put (File, Text);
+         Ada.Text_IO.Close (File);
+      end Write_Text;
+
+   begin
+      if Ada.Directories.Exists (Dir) then
+         Ada.Directories.Delete_Tree (Dir);
+      end if;
+      Ada.Directories.Create_Path (Dir);
+      for File of Fixture_Names loop
+         Write_Text (Dir & "/" & File.all, Read_Text (Fixtures & File.all));
+      end loop;
+      Base_Text := Ada.Strings.Unbounded.To_Unbounded_String
+                     (Read_Text (Base));
+
+      --  Images of ImgBase and of ImgUse, which imports it.
+      declare
+         H : Leander.Handle := Leander.Create;
+      begin
+         H.Load_Module (Base, From_Source => True);
+         H.Dump_Module (Dir & "/ImgBase.skix", Base, "ImgBase");
+         H.Load_Module (Use_Path, From_Source => True);
+         H.Dump_Module (Dir & "/ImgUse.skix", Use_Path, "ImgUse");
+         H.Close;
+      end;
+      Forget;
+
+      declare
+         H : Leander.Handle := Leander.Create;
+      begin
+         H.Load_Module (Use_Path);
+         Test ("module image: a module is built from its image",
+               From_Image ("ImgUse"));
+         Test ("module image: and so is the module it imports",
+               From_Image ("ImgBase"));
+         Test ("module image: its own values",
+               "11", H.Evaluate ("imgUseArea (ImgSquare 3)"));
+         Test ("module image: values it reaches in its import",
+               "8", H.Evaluate ("imgDouble [ImgSquare 2]"));
+         Test ("module image: a value it re-exports",
+               "10", H.Evaluate ("imgTotal [ImgRect 2 5]"));
+
+         H.Load_Module (Client);
+         Test ("module image: a module importing it is compiled",
+               not From_Image ("ImgClient"));
+         Test ("module image: and reaches what it re-exports",
+               "10", H.Evaluate ("imgClientTotal"));
+         Test ("module image: and the instances it derived",
+               "K", H.Evaluate ("imgClientEqual"));
+         Test ("module image: and an instance it derived for Show",
+               "K", H.Evaluate ("imgClientShown"));
+         H.Close;
+      end;
+
+      --  The modules are loaded once for the process, but each handle has
+      --  a machine of its own to read their values into.
+      declare
+         H : Leander.Handle := Leander.Create;
+      begin
+         H.Load_Module (Use_Path);
+         Test ("module image: another handle reads the values too",
+               "13", H.Evaluate ("imgUseArea (ImgRect 2 5) |+| 1"));
+         H.Close;
+      exception
+         when E : others =>
+            Error ("module image: another handle",
+                   Ada.Exceptions.Exception_Message (E));
+      end;
+
+      --  ImgUse's image holds copies of ImgBase's values, so a change to
+      --  ImgBase makes both images no good.
+      Write_Text (Base,
+                  Ada.Strings.Unbounded.To_String (Base_Text)
+                  & "imgExtra :: Int" & ASCII.LF
+                  & "imgExtra = 1" & ASCII.LF);
+      Forget;
+      declare
+         H : Leander.Handle := Leander.Create;
+      begin
+         H.Load_Module (Use_Path);
+         Test ("module image: not once its source has changed",
+               not From_Image ("ImgBase"));
+         Test ("module image: nor once a module it imports has",
+               not From_Image ("ImgUse"));
+         Test ("module image: compiled instead",
+               "11", H.Evaluate ("imgUseArea (ImgSquare 3)"));
+         H.Close;
+      end;
+
+      --  As it was, whatever its time.
+      Write_Text (Base, Ada.Strings.Unbounded.To_String (Base_Text));
+      Forget;
+      declare
+         H : Leander.Handle := Leander.Create;
+      begin
+         H.Load_Module (Use_Path);
+         Test ("module image: again once the source is as it was",
+               From_Image ("ImgBase") and then From_Image ("ImgUse"));
+
+         --  As --precompile does: an image can only be written from a
+         --  compiled module.
+         H.Load_Module (Use_Path, From_Source => True);
+         Test ("module image: compiled when asked, image or not",
+               not From_Image ("ImgUse"));
+         Test ("module image: and its values are as they were",
+               "11", H.Evaluate ("imgUseArea (ImgSquare 3)"));
+         H.Close;
+      end;
+
+      Forget;
+      Ada.Directories.Delete_Tree (Dir);
+   exception
+      when E : others =>
+         Error ("module image", Ada.Exceptions.Exception_Message (E));
+         Forget;
+   end Test_Module_Images;
 
 end Leander.Tests.Images;

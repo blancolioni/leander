@@ -97,7 +97,7 @@ names in canonical form, and route any other module's through the
 imports by `Local_Name`. So two modules in one handle each reach their
 own `helper`, and a module that declares its own `lookup` reaches the
 Prelude's as `Prelude.lookup`. A `.skix` image exports link names, and
-loading one types each under its `Local_Name` (meta version 5).
+loading one types each under its `Local_Name`.
 
 ## Import resolution
 
@@ -117,8 +117,8 @@ twice does not reopen it merely to re-read its header.
 The cache is shared by every handle in the process, so a second handle
 gets the Prelude without loading it again. A cached module is used only
 while it is current (#194):
-- its source's record (full name, size and modification time, as an
-  image records it, #183) is the one it was loaded from;
+- its source's record (full name, size and modification time) is the
+  one it was loaded from;
 - every module it imports is still the cached module of that name, and
   current itself.
 
@@ -133,6 +133,46 @@ a diagnostic instead of an endless recursion.
 `Load_Module_By_Name` returns null for both a cycle and a missing module
 and reports neither: the useful source location belongs to the import
 declaration that asked, so the caller reports.
+
+## Module images
+
+`--precompile M.hs` compiles M and writes `M.skix` beside it. That is a
+Skit image of M's values, with Leander's annotations carrying what M
+declares (`Leander.Images`). Nothing else writes an image, and none is
+committed.
+
+`Load_Module` builds a module from its image instead of compiling it if
+both of these hold (#167):
+- **The source is unchanged.** The image is of meta version 6 and records
+  this source with the contents it has now: its full name, its size and a
+  64-bit FNV-1a digest of its contents. The time the file was written
+  doesn't count, so a copied or checked-out source keeps its image.
+- **Its imports are unchanged.** The image's import declarations are made
+  as the source would make them. After that, a hash of the source and of
+  every module it imports, transitively, must be the one the image
+  recorded. An image holds copies of everything its values reach, in other
+  modules too. So any change to a module below it makes it stale, even one
+  that leaves that module's interface alone.
+
+Otherwise the module is compiled from its source, which reports whatever
+there is to report.
+
+A module built from its image:
+- **Declarations:** it declares the module's data types, classes,
+  instances, value types, export list and re-exports, and adds the
+  module's fixities and synonyms to the process's tables.
+- **Bindings:** it has none, and is not elaborated.
+- **Caching:** it is cached like any other module.
+
+Its values belong to each handle. A handle reads into its own machine
+the images of the modules it loads, directly or through their imports,
+once each (`Handles.Read_Images`). The Prelude is loaded the same way,
+so a handle created while the Prelude has a current image never
+compiles it.
+
+`Load_Module (..., From_Source => True)` compiles a module even when it
+has a current image. `--precompile` uses it, because `Dump_Module` needs a
+compiled module and refuses one built from its image.
 
 ### Library modules
 
@@ -324,10 +364,10 @@ something back on purpose.
 ## Deliberate deviations
 
 **`Dump_Module` emits the link surface, not the export list.** An image's
-export set is deliberately not filtered through `Is_Exported`. In the
-full-coverage path the module's source is never opened, so its environment
-has `Bindings = null` and no `Values`, and `Skit_Handle.Lookup` — primed
-from exactly these names — is the only way anything in the image can be
+export set is deliberately not filtered through `Is_Exported`. A module
+built from its image never has its source opened, so its environment has
+`Bindings = null` and no `Values`, and `Skit_Handle.Lookup` — primed from
+exactly these names — is the only way anything in the image can be
 reached. An export list says what another module may write; it has no
 business deciding what the loader can find.
 
@@ -377,20 +417,13 @@ and by the handle's `Compile` and `Infer_Type`.
   named like a library module can be passed over for the installed one,
   or the other way round. The test fixtures avoid library names for
   this reason.
-- An image's export set records re-exported names, but not the keys they
-  stand for. Only the Prelude is loaded from an image, and it imports
-  nothing, so nothing depends on this yet.
-
-- A module's `.skix` embeds everything reachable from its exports by graph
-  reachability, including the Prelude cells it uses. Not a regression, but
-  a visible size problem now that any module can be dumped.
-- A `.skix` is used only for exactly the source it records: the source's
-  full name, size and modification time, in the `__leander_meta__` payload
-  (version 4, #183). An image from another file, from another version of
-  this one, or from before the record existed is ignored, and the source
-  compiled instead. An edit that leaves both the size and the time as they
-  were would go unnoticed; there is no hash of the contents. No `.skix` is
-  committed.
+- A module's `.skix` embeds everything reachable from its exports,
+  including the Prelude cells it uses, rather than linking to its
+  imports' images. So every image repeats part of the Prelude, and is
+  stale after any change below it (#167).
+- When a module's image is stale and one of its imports fails to
+  compile, that import's errors can be reported twice: once while the
+  image is checked, and once when the module is compiled.
 
 ## Key source files
 
@@ -402,6 +435,8 @@ and by the handle's `Compile` and `Infer_Type`.
 | `leander-scopes.ads/adb` | Per-module alias table; resolving a qualified name to a canonical one |
 | `leander-environment.adb` | `Import` (canonical and bare keys, visibility, export filtering), `Is_Exported`, `Declares`, `Local_Name` |
 | `leander-core-type_env.ads/adb` | `Iterate` and `Builder.Insert`, used to lay a restricted import down as a single link |
-| `leander-handles.adb` | The image's export set and the `__leander_meta__` payload carrying export state |
+| `leander-images.ads/adb` | The image's annotation format: the `__leander_meta__` payload (source record, module hash, import declarations, export state, re-exports), reading it, and declaring it in an environment |
+| `leander-handles.adb` | The image's export set (`Dump_Module`), and reading images' values into each handle (`Read_Images`) |
+| `leander-source_records.ads/adb` | A source's record for the module cache, and its content record and digest for images |
 | `leander-prelude_names.ads/adb` | The key generated code uses for a Prelude name, and the module being compiled |
 | `leander-errors.ads/adb` | Whether anything has been reported, for tests that assert a module is rejected |

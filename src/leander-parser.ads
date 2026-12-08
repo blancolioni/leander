@@ -1,6 +1,8 @@
 with Ada.Strings.Unbounded;
+with Interfaces;
 
 with Leander.Environment;
+with Leander.Images;
 with Leander.Scopes;
 with Leander.Syntax.Expressions;
 
@@ -26,13 +28,52 @@ package Leander.Parser is
       return Leander.Syntax.Expressions.Reference;
 
    function Load_Module
-     (Context : in out Parse_Context'Class;
-      Path    : String)
+     (Context     : in out Parse_Context'Class;
+      Path        : String;
+      From_Source : Boolean := False)
       return Leander.Environment.Reference;
    --  Load the module held in the source file Path. The module's own name
    --  comes from its header, not from the file name, so Path may sit
    --  anywhere; the file base name only has to match the header's last
    --  component.
+   --
+   --  A module with an image beside its source (Leander.Images.Image_Path)
+   --  is built from the image instead of compiled, if the image was
+   --  written for the source as it is now and for the modules it imports
+   --  as they are now (Module_Hash). Its environment then holds what the
+   --  module declares but no bindings: its values are in the image, for
+   --  each handle to read (Image_Of). With From_Source, the module is
+   --  compiled from its source whatever image it has, as an image can
+   --  only be written from a compiled module (#167).
+
+   function Image_Of
+     (Env : Leander.Environment.Reference)
+      return String;
+   --  The image Env was built from, or "" if it was compiled from its
+   --  source, or is not the loaded module of its name.
+
+   function Image_Of_Module (Name : String) return String;
+   --  The image the loaded module Name was built from, or "" if it was
+   --  compiled, or none is loaded.
+
+   function Module_Hash
+     (Source_Path : String;
+      Env         : Leander.Environment.Reference)
+      return Interfaces.Unsigned_64;
+   --  A hash of the contents of Source_Path, from which Env was loaded,
+   --  and of every module Env imports, each hashed the same way. An image
+   --  holds copies of the values its module reaches in other modules, so
+   --  it is good only while all of them are as they were.
+
+   function Module_Imports
+     (Name : String)
+      return Leander.Images.Import_Array;
+   --  The import declarations of the module Name, as it was last loaded.
+
+   procedure Forget_Module (Name : String);
+   --  Forget the loaded module Name, so that the next load of it loads it
+   --  again, from its image if it has one. Every loaded module that
+   --  imported it is then out of date, and is loaded again too.
 
    function Load_Module_By_Name
      (Context  : in out Parse_Context'Class;
@@ -69,22 +110,6 @@ package Leander.Parser is
    --  each searched directory in turn: From_Dir (when not ""), then each
    --  Add_Include_Path directory in order, then the installed modules
    --  directory. Exposed for testing the search order without loading.
-
-   procedure Register_Loaded_Module
-     (Context : in out Parse_Context'Class;
-      Name    : String;
-      Env     : Leander.Environment.Reference;
-      Path    : String := "");
-   --  Record Env as module Name's already-loaded environment, so a later
-   --  Load_Module_By_Name (Context, Name, ...) returns Env directly rather
-   --  than parsing -- for a module reconstructed entirely from a complete
-   --  .skix image (see Leander.Handles.Create).
-   --
-   --  Path, when given, is the source file Env stands in for, and is
-   --  registered too. That part matters: Load_Module reads a file's header
-   --  to learn its module name, so without the path a Load_Module call
-   --  naming that same file would open the source after all, which is
-   --  exactly what a full-coverage image is there to avoid.
 
    procedure Add_Fixity
      (Operator      : String;
@@ -196,6 +221,12 @@ private
    --  with any module qualifier removed.
 
    function Tok_Is_Identifier return Boolean;
+
+   procedure Set_Module_Imports
+     (Name    : String;
+      Imports : Leander.Images.Import_Array);
+   --  Record the import declarations of the module Name, for
+   --  Module_Imports.
    --  Tok = Tok_Identifier, exposed so that Scan_Qualified_Name can state
    --  its precondition without the token type being visible here.
 

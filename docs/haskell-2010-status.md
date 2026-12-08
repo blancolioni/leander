@@ -132,7 +132,7 @@ Last checked against `f17c29c` (2026-10-09), by running each form through
 | Export lists | ✅ | `name`, `(op)`, `T(..)`, `T(C1,C2)`, `C(..)`, `C(m1,m2)`. A name kept back is unreachable even qualified. Types and values are separate namespaces, so `T` alone exports no constructor `T` (#140). `module M` re-export rejected. |
 | `import` declarations | ✅ | Resolved by name: `Data.List` is `Data/List.hs` under the importing file's directory, then each `-i` directory, then the installed module directory. Cycles are reported. |
 | Qualified / `hiding` / `as` / import lists | 🟡 | All enforced, including `T(..)` and `C(..)` expansion. A type named alone imports no constructor of its name; `hiding` it hides both (#144). Qualified operators work in a section (`(M.+)`) but not infix (`a M.+ b`). Fixities, like synonyms, are process-global, so `hiding` does not affect parsing. |
-| Multiple modules / separate compilation | 🟡 | Several modules load and link together, and each one's values are bound under their canonical names, so two modules may declare the same name and a module may declare a Prelude name (#166). Same-named types and instances still collide (#219), and an ambiguous bare name is not reported (#218). Separate compilation is not there yet: `--precompile` writes a `.skix` for any module, but only the Prelude's is read back. |
+| Multiple modules / separate compilation | 🟡 | Several modules load and link together, and each one's values are bound under their canonical names, so two modules may declare the same name and a module may declare a Prelude name (#166). Same-named types and instances still collide (#219), and an ambiguous bare name is not reported (#218). `--precompile` writes a `.skix` for any module, and a module is built from its image while the image matches its source and its imports (#167); an image still copies what it reaches in its imports rather than linking to their images. |
 | Library modules | 🟡 | Installed beside the Prelude: `Data.Maybe`, `Data.List`, `Data.Char` (ASCII) and `Control.Monad`, each a part of its report module (#213). No `Data.Map`, `Data.Bits` or `Data.Monoid` yet. |
 | Auto-imported Prelude | 🟡 | A synthesised `import Prelude`, so it carries an export list like any module. An explicit `import Prelude ...` replaces it (#163). A local declaration shadows an imported name. Code the compiler generates (`do`, comprehensions, `deriving`, `runIO main`) means the Prelude's names whatever is in scope (#222). |
 
@@ -217,7 +217,7 @@ These are wrong answers or crashes in forms that are otherwise supported.
 
 ### Tier 4 — breadth when needed
 
-9. ~~**Module imports/exports** (multi-file programs).~~ Landed — see `share/leander/docs/modules.md`. What is left is separate compilation: reading a module's `.skix` back rather than only the Prelude's.
+9. ~~**Module imports/exports** (multi-file programs).~~ Landed — see `share/leander/docs/modules.md`. Any module's `.skix` is read back (#167); what is left is images that link to their imports' images rather than copying them.
 10. ~~**Input IO** (`getLine`/`getChar`).~~ Landed with lazy `getContents`/`interact` and file IO in #89.
 11. **Real layout algorithm** (replace ad-hoc indent checks) — foundational but higher risk; do when the ad-hoc rules start failing real code.
 12. **Char/String literal patterns**, **left sections**, **`where` on case alternatives**, **instances with no `where`** — small polish items.

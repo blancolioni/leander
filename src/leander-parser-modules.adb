@@ -1,3 +1,8 @@
+with Ada.Containers.Vectors;
+with Interfaces;
+
+with Leander.Errors;
+with Leander.Images;
 with Leander.Prelude_Names;
 with Leander.Core;
 with Leander.Core.Type_Synonyms;
@@ -48,11 +53,21 @@ package body Leander.Parser.Modules is
    --  Report each type name the module wrote that no type, class, synonym
    --  or primitive answers to, now that every declaration is in (#142).
 
+   package Import_Vectors is
+     new Ada.Containers.Vectors
+       (Positive, Leander.Syntax.Modules.Import_Declaration,
+        Leander.Syntax.Modules."=");
+
+   function To_Array
+     (Imports : Import_Vectors.Vector)
+      return Leander.Images.Import_Array;
+
    procedure Parse_Import
      (Context  : in out Parse_Context'Class;
       Env      : Leander.Environment.Reference;
       From_Dir : String;
-      Prelude  : in out Boolean);
+      Prelude  : in out Boolean;
+      Imports  : in out Import_Vectors.Vector);
 
    procedure Do_Import
      (Context  : in out Parse_Context'Class;
@@ -474,6 +489,8 @@ package body Leander.Parser.Modules is
                    else Leander.Environment.New_Environment (Name));
       Enclosing  : constant String := Leander.Prelude_Names.Compiling;
       --  The module whose parse this one's is nested in, if any.
+      Imports    : Import_Vectors.Vector;
+      --  Its import declarations, for an image to replay.
    begin
       Leander.Prelude_Names.Set_Compiling (Name);
       Context.New_Environment (Env);
@@ -497,7 +514,8 @@ package body Leander.Parser.Modules is
          Explicit_Prelude : Boolean := False;
       begin
          while Tok = Tok_Import loop
-            Parse_Import (Context, Env, From_Dir, Explicit_Prelude);
+            Parse_Import (Context, Env, From_Dir, Explicit_Prelude,
+                          Imports);
          end loop;
 
          --  Every module but the Prelude imports it, implicitly unless it
@@ -512,6 +530,7 @@ package body Leander.Parser.Modules is
                Implicit.Start_Import ("Prelude", Qualified => False);
                Do_Import (Context, Env, "Prelude", Alias => "Prelude",
                           From_Dir => "", Import => Implicit);
+               Imports.Append (Implicit);
             end;
          end if;
       end;
@@ -537,6 +556,7 @@ package body Leander.Parser.Modules is
          Apply_Exports (Context, Env, Exports, Export_Loc);
       end if;
 
+      Set_Module_Imports (Name, To_Array (Imports));
       Leander.Prelude_Names.Set_Compiling (Enclosing);
       return Env;
    exception
@@ -544,6 +564,86 @@ package body Leander.Parser.Modules is
          Leander.Prelude_Names.Set_Compiling (Enclosing);
          raise;
    end Parse_Module;
+
+   ----------------
+   -- Load_Image --
+   ----------------
+
+   function Load_Image
+     (Context  : in out Parse_Context'Class;
+      Name     : String;
+      Source   : String;
+      Image    : String;
+      From_Dir : String)
+      return Leander.Environment.Reference
+   is
+      use type Leander.Environment.Reference;
+      use type Interfaces.Unsigned_64;
+      Item          : Leander.Images.Contents;
+      Errors_Before : constant Natural := Leander.Errors.Error_Count;
+   begin
+      Leander.Images.Read (Image, Item);
+      if not Item.Is_Valid or else not Item.Is_For (Source) then
+         return null;
+      end if;
+
+      declare
+         Env     : constant Leander.Environment.Reference :=
+                     (if Name = "Prelude"
+                      then Leander.Environment.Prelude.Create
+                      else Leander.Environment.New_Environment (Name));
+         Imports : constant Leander.Images.Import_Array := Item.Imports;
+      begin
+         Context.New_Environment (Env);
+         Context.Set_Scope (Leander.Scopes.New_Scope);
+
+         --  The imports are made as the source makes them, so that the
+         --  module holds what it would have held, and so that they are
+         --  loaded and can be checked against the image. A module that
+         --  can't be loaded, or that reports anything, is for the source
+         --  to report on, as it would have.
+         for Import of Imports loop
+            if Context.Load_Module_By_Name (Import.Module_Name, From_Dir)
+                 = null
+              or else Leander.Errors.Error_Count /= Errors_Before
+            then
+               return null;
+            end if;
+            Do_Import (Context, Env, Import.Module_Name, Import.Alias,
+                       From_Dir, Import);
+         end loop;
+
+         if Leander.Errors.Error_Count /= Errors_Before
+           or else Module_Hash (Source, Env) /= Item.Module_Hash
+         then
+            return null;
+         end if;
+
+         Item.Apply (Env);
+         Set_Module_Imports (Name, Imports);
+         return Env;
+      end;
+   exception
+      when others =>
+         return null;
+   end Load_Image;
+
+   --------------
+   -- To_Array --
+   --------------
+
+   function To_Array
+     (Imports : Import_Vectors.Vector)
+      return Leander.Images.Import_Array
+   is
+   begin
+      return Result : Leander.Images.Import_Array (1 .. Imports.Last_Index)
+      do
+         for I in Result'Range loop
+            Result (I) := Imports (I);
+         end loop;
+      end return;
+   end To_Array;
 
    -----------------------
    -- Parse_Export_List --
@@ -635,7 +735,8 @@ package body Leander.Parser.Modules is
      (Context  : in out Parse_Context'Class;
       Env      : Leander.Environment.Reference;
       From_Dir : String;
-      Prelude  : in out Boolean)
+      Prelude  : in out Boolean;
+      Imports  : in out Import_Vectors.Vector)
    is
       Import    : Leander.Syntax.Modules.Import_Declaration;
       Qualified : Boolean := False;
@@ -724,6 +825,7 @@ package body Leander.Parser.Modules is
 
       Do_Import (Context, Env, Import.Module_Name, Import.Alias,
                  From_Dir, Import);
+      Imports.Append (Import);
    end Parse_Import;
 
    ------------------------

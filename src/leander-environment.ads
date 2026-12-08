@@ -234,6 +234,22 @@ package Leander.Environment is
    --  under Name, as the import allows, and under the key its declaring
    --  module gave it (Origin), never under one of this module's own.
 
+   function Reexported_Names
+     (This  : Abstraction;
+      Space : Export_Space)
+      return Leander.Names.Name_Array
+      is abstract;
+   --  Every name Add_Reexport recorded in Space, for an image to carry
+   --  (#167).
+
+   function Reexport_Key
+     (This  : Abstraction;
+      Name  : String;
+      Space : Export_Space)
+      return String
+      is abstract;
+   --  The Key Add_Reexport recorded for Name in Space.
+
    function Holds
      (This  : Abstraction;
       Name  : String;
