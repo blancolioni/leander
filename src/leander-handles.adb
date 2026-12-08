@@ -1,12 +1,9 @@
-with Ada.Containers.Indefinite_Hashed_Maps;
+with Ada.Containers.Indefinite_Hashed_Sets;
 with Ada.Containers.Vectors;
-with Ada.Directories;
 with Ada.Streams;
-with Ada.Strings.Hash;
 with Ada.Text_IO;
 with Leander.Prelude_Names;
-with Leander.Byte_Buffers;
-with Leander.Source_Records;
+with Leander.Images;
 with Leander.Calculus;
 
 with Leander.Core.Expressions;
@@ -19,8 +16,6 @@ with Leander.Core.Schemes;
 with Leander.Core.Schemes.Serialize;
 with Leander.Core.Type_Classes;
 with Leander.Core.Type_Classes.Serialize;
-with Leander.Core.Type_Synonyms;
-with Leander.Core.Types.Serialize;
 with Leander.Core.Type_Env;
 with Leander.Core.Type_Instances;
 with Leander.Core.Type_Instances.Serialize;
@@ -40,54 +35,17 @@ with Skit.Terms;
 
 package body Leander.Handles is
 
-   --  Synthetic bookkeeping export names carrying module-level declarative
-   --  metadata (classes, instance facts, data types, fixity) that has no
-   --  export of its own to hang an Annotations-section payload off. Each is
-   --  bound to a placeholder object (Skit.Combinators.I) purely so
-   --  Skit.Handles.Images.Write's per-export lookup succeeds; the real
-   --  payload travels as that export's annotation bytes. Namespaced per
-   --  module (see issue #65) so two independently-dumped modules loaded
-   --  together can't collide.
+   --  The image format is Leander.Images'.
 
-   Class_Prefix    : constant String := "class:";
-   Data_Type_Prefix : constant String := "datatype:";
-   Instance_Prefix : constant String := "instance:";
-   Fixity_Prefix   : constant String := "fixity:";
-   Synonym_Prefix  : constant String := "synonym:";
-   Meta_Prefix     : constant String := "__leander_meta__:";
-
-   Meta_Version : constant := 5;
-   --  1: a bare version byte, meaning only "this image covers everything".
-   --  2: that byte followed by the module's export state.
-   --  3: as 2, with the export list split into its type names and its
-   --     value names (#140). A version 2 list cannot say which a name
-   --     was, so such an image falls back to the source.
-   --  4: the version byte, then the source the image was compiled from
-   --     (Source_Record), then the export state as in 3 (#183). An image is
-   --     loaded only for exactly that source, so an image of any earlier
-   --     version, which records none, falls back to the source.
-   --
-   --  The export state extends this payload rather than taking a prefix of
-   --  its own on purpose. A reader that predates it ignores the bytes
-   --  entirely, so a new version stays loadable; a new prefix would fall
-   --  into On_Annotation's else branch of an older binary, be handed to
-   --  Set_Scheme as though it were an encoded type, raise, get swallowed
-   --  by Try_Load_Image's "when others", and silently demote a perfectly
-   --  good image to a full source re-parse.
+   Class_Prefix     : String renames Leander.Images.Class_Prefix;
+   Data_Type_Prefix : String renames Leander.Images.Data_Type_Prefix;
+   Instance_Prefix  : String renames Leander.Images.Instance_Prefix;
+   Fixity_Prefix    : String renames Leander.Images.Fixity_Prefix;
+   Synonym_Prefix   : String renames Leander.Images.Synonym_Prefix;
+   Meta_Prefix      : String renames Leander.Images.Meta_Prefix;
 
    function Has_Prefix (S, Prefix : String) return Boolean
-   is (S'Length >= Prefix'Length
-       and then S (S'First .. S'First + Prefix'Length - 1) = Prefix);
-
-   function Source_Record
-     (Source_Path : String)
-      return Ada.Streams.Stream_Element_Array;
-   --  Source_Path's full name, size and modification time, as a version 4
-   --  meta payload carries them after its version byte. An image is for a
-   --  source only if its record is exactly this one, so it is compared as
-   --  bytes and never decoded. The time is as Ada.Calendar.Split gives it,
-   --  to the nanosecond: Ada.Calendar is all it needs, which matters on a
-   --  host whose runtime has little more (Rose).
+     renames Leander.Images.Has_Prefix;
 
    function Img (N : Natural) return String;
    --  Natural'Image has a leading blank for the sign position; strip it so
@@ -123,115 +81,6 @@ package body Leander.Handles is
       raise Program_Error with "no ':' in " & S;
    end Trailing_Index;
 
-   function Encode_Fixities
-     (Entries : Leander.Parser.Fixity_Entry_Array)
-      return Ada.Streams.Stream_Element_Array;
-
-   function Decode_Fixities
-     (Bytes : Ada.Streams.Stream_Element_Array)
-      return Leander.Parser.Fixity_Entry_Array;
-
-   function Encode_Synonyms return Ada.Streams.Stream_Element_Array;
-
-   procedure Decode_Synonyms (Bytes : Ada.Streams.Stream_Element_Array);
-
-   ---------------------
-   -- Encode_Fixities --
-   ---------------------
-
-   function Encode_Fixities
-     (Entries : Leander.Parser.Fixity_Entry_Array)
-      return Ada.Streams.Stream_Element_Array
-   is
-      use Ada.Strings.Unbounded;
-      W : Leander.Byte_Buffers.Writer;
-   begin
-      W.Put_U32 (Entries'Length);
-      for E of Entries loop
-         W.Put_String (To_String (E.Operator));
-         W.Put_U8 (E.Associativity);
-         W.Put_U8 (E.Priority);
-      end loop;
-      return W.To_Bytes;
-   end Encode_Fixities;
-
-   ---------------------
-   -- Decode_Fixities --
-   ---------------------
-
-   function Decode_Fixities
-     (Bytes : Ada.Streams.Stream_Element_Array)
-      return Leander.Parser.Fixity_Entry_Array
-   is
-      use Ada.Strings.Unbounded;
-      package BB renames Leander.Byte_Buffers;
-      C  : BB.Offset := Bytes'First;
-      Cn : constant Natural := BB.Get_U32 (Bytes, C);
-   begin
-      return R : Leander.Parser.Fixity_Entry_Array (1 .. Cn) do
-         for I in R'Range loop
-            declare
-               Op    : constant String := BB.Get_String (Bytes, C);
-               Assoc : constant Natural := BB.Get_U8 (Bytes, C);
-               Prio  : constant Natural := BB.Get_U8 (Bytes, C);
-            begin
-               R (I) :=
-                 (Operator      => To_Unbounded_String (Op),
-                  Associativity => Assoc,
-                  Priority      => Prio);
-            end;
-         end loop;
-      end return;
-   end Decode_Fixities;
-
-   ---------------------
-   -- Encode_Synonyms --
-   ---------------------
-
-   --  Type synonyms are erased by the time anything runs, so an image holds
-   --  no trace of them in its values; but a module loaded from an image is
-   --  never parsed, so without this a downstream module could not name a
-   --  synonym the image's module declared.  Like fixity, they live in one
-   --  table for the whole process rather than per environment, so the whole
-   --  table travels as a single annotation.
-
-   function Encode_Synonyms return Ada.Streams.Stream_Element_Array is
-      package TS renames Leander.Core.Types.Serialize;
-      W : Leander.Byte_Buffers.Writer;
-   begin
-      W.Put_U32 (Leander.Core.Type_Synonyms.Count);
-      for I in 1 .. Leander.Core.Type_Synonyms.Count loop
-         W.Put_String
-           (Leander.Core.To_String
-              (Leander.Core.Type_Synonyms.Synonym_Name (I)));
-         W.Put_U32 (Leander.Core.Type_Synonyms.Synonym_Arity (I));
-         TS.Put (W, Leander.Core.Type_Synonyms.Synonym_Definition (I));
-      end loop;
-      return W.To_Bytes;
-   end Encode_Synonyms;
-
-   ---------------------
-   -- Decode_Synonyms --
-   ---------------------
-
-   procedure Decode_Synonyms (Bytes : Ada.Streams.Stream_Element_Array) is
-      package BB renames Leander.Byte_Buffers;
-      package TS renames Leander.Core.Types.Serialize;
-      C  : BB.Offset := Bytes'First;
-      Cn : constant Natural := BB.Get_U32 (Bytes, C);
-   begin
-      for I in 1 .. Cn loop
-         declare
-            Name  : constant String := BB.Get_String (Bytes, C);
-            Arity : constant Natural := BB.Get_U32 (Bytes, C);
-            Defn  : constant Leander.Core.Types.Reference := TS.Get (Bytes, C);
-         begin
-            Leander.Core.Type_Synonyms.Add_Expanded
-              (Leander.Core.To_Conid (Name), Arity, Defn);
-         end;
-      end loop;
-   end Decode_Synonyms;
-
    procedure Evaluate_Error (H : Handle'Class);
 
    procedure Link
@@ -241,29 +90,14 @@ package body Leander.Handles is
    procedure Evaluate_Error_Char (H : Handle'Class);
    procedure Evaluate_Error_Raise (H : Handle'Class);
 
-   function Try_Load_Image
-     (This          : in out Instance'Class;
-      Env           : Leander.Environment.Reference;
-      Source_Path   : String;
-      Full_Coverage : out Boolean)
-      return Boolean;
-   --  If a sibling "<basename>.skix" of Source_Path exists and is not older
-   --  than it, load it into This.Skit_Handle (priming Resolve's existing
-   --  Skit_Handle.Lookup fast path so covered bindings never reach
-   --  Get_Bound_Calculus) and apply every annotation to Env: ordinary
-   --  exports' decoded Schemes (Set_Scheme), and, for a module dumped with
-   --  the full declarative metadata described in issue #65, its classes,
-   --  data types, instance facts, and fixity declarations too -- applied in
-   --  that fixed order once every annotation has been read and bucketed by
-   --  kind, regardless of the order the image happens to store them in.
-   --  Full_Coverage is set True only if the image carries the version
-   --  marker proving it covers all of that (not just an older values/
-   --  schemes-only image): the caller uses this to decide whether the
-   --  module's source can be skipped entirely, not just supplemented.
-   --  Returns whether the image was used at all; on any failure (missing,
-   --  stale, corrupt, an unresolved import) this returns False and leaves
-   --  This/Env exactly as they were -- the caller falls back to ordinary
-   --  from-source, lazy compilation, unchanged.
+   procedure Read_Images
+     (This : in out Instance'Class;
+      Env  : Leander.Environment.Reference);
+   --  Read into This's machine the values of each module built from its
+   --  image (Leander.Parser.Image_Of) that Env is or imports, directly or
+   --  not, and that This has not read already. The parser builds a
+   --  module's environment once for the process, but every handle has a
+   --  machine of its own (#167).
 
    ----------
    -- Bind --
@@ -426,8 +260,8 @@ package body Leander.Handles is
                       Error_Kind  => <>,
                       Failure     => <>,
                       Echo        => <>,
-                      Reported    => <>);
-      Full_Coverage : Boolean;
+                      Reported    => <>,
+                      Images      => <>);
    begin
       This.Skit_Handle :=
         Skit.Handles.New_Handle
@@ -465,29 +299,12 @@ package body Leander.Handles is
             Res_Types      => [Integer_Type],
             Eval           => Evaluate_Error_Raise'Access));
 
-      --  Attempt a full offline load first: Env starts out as the hand-built
-      --  Prelude scaffold (the builtin ()/(,)/Bool/[] types -- Prelude.hs's
-      --  own source never declares these; see
-      --  Leander.Environment.Prelude.Create), and a complete, fresh sibling
-      --  .skix supplies everything else (classes, instances, data types,
-      --  fixity, and every compiled value) without ever opening Prelude.hs.
-      --  Registering the result lets a later Load_Module ("Prelude") --
-      --  e.g. from a downstream module's own import -- reuse it too,
-      --  instead of re-parsing. Anything short of complete coverage (no
-      --  image, a stale one, or an older values/schemes-only image) falls
-      --  back to the ordinary full source parse and today's supplement-only
-      --  priming, unchanged.
-      if This.Try_Load_Image (Env, Prelude_Path, Full_Coverage)
-        and then Full_Coverage
-      then
-         Context.Register_Loaded_Module ("Prelude", Env, Prelude_Path);
-      else
-         Env := Context.Load_Module (Prelude_Path);
-         This.Env := Env;
-         if This.Try_Load_Image (Env, Prelude_Path, Full_Coverage) then
-            null;
-         end if;
-      end if;
+      --  The Prelude is loaded as any module is: from its image, if it
+      --  has one for it as it is now, and once for the process. Its
+      --  values are this handle's to read.
+      Env := Context.Load_Module (Prelude_Path);
+      This.Env := Env;
+      This.Read_Images (Env);
 
       return This;
    end Create;
@@ -547,31 +364,15 @@ package body Leander.Handles is
       is
       begin
          if Export_Name = Meta_Name then
-            declare
-               W : Leander.Byte_Buffers.Writer;
-            begin
-               W.Put_U8 (Meta_Version);
-               for B of Source_Record (Source_Path) loop
-                  W.Put_U8 (Natural (B));
-               end loop;
-               W.Put_U8 (Boolean'Pos (This.Env.Exports_Everything));
-               for Space in Leander.Environment.Export_Space loop
-                  declare
-                     Exported : constant Leander.Names.Name_Array :=
-                                  This.Env.Export_Names (Space);
-                  begin
-                     W.Put_U32 (Exported'Length);
-                     for N of Exported loop
-                        W.Put_String (Leander.Names.To_String (N));
-                     end loop;
-                  end;
-               end loop;
-               return W.To_Bytes;
-            end;
+            return Leander.Images.Encode_Meta
+              (Source_Path,
+               Leander.Parser.Module_Hash (Source_Path, This.Env),
+               Leander.Parser.Module_Imports (This.Env.Name),
+               This.Env);
          elsif Export_Name = Fixity_Name then
-            return Encode_Fixities (Leander.Parser.All_Fixities);
+            return Leander.Images.Encode_Fixities;
          elsif Export_Name = Synonym_Name then
-            return Encode_Synonyms;
+            return Leander.Images.Encode_Synonyms;
          elsif Has_Prefix (Export_Name, Class_Prefix) then
             return Leander.Core.Type_Classes.Serialize.Encode
               (Classes (Trailing_Index (Export_Name)));
@@ -601,11 +402,18 @@ package body Leander.Handles is
       end Annotation_Of;
 
    begin
+      --  A module built from its image has no bindings to compile, so an
+      --  image of it would have no values.
+      if Leander.Parser.Image_Of (This.Env) /= "" then
+         raise Program_Error with
+           "Dump_Module: " & This.Env.Name & " was loaded from its image";
+      end if;
+
       --  An image's export set is this module's link surface, not its API
       --  surface, so it is deliberately NOT filtered through
-      --  Is_Exported (see issue #66). In the full-coverage path
-      --  (Handles.Create) the module's source is never opened, so its
-      --  environment has Bindings = null and no Values at all, and
+      --  Is_Exported (see issue #66). A module built from its image
+      --  never has its source opened, so its environment has
+      --  Bindings = null and no Values at all, and
       --  Skit_Handle.Lookup -- primed from exactly these names -- is the
       --  only way anything in the image can be reached. An export list
       --  says what another module may write; it has no business deciding
@@ -912,11 +720,16 @@ package body Leander.Handles is
    -----------------
 
    procedure Load_Module
-     (This : in out Instance'Class;
-      Path : String)
+     (This        : in out Instance'Class;
+      Path        : String;
+      From_Source : Boolean := False)
    is
+      use type Leander.Environment.Reference;
    begin
-      This.Env := This.Context.Load_Module (Path);
+      This.Env := This.Context.Load_Module (Path, From_Source);
+      if This.Env /= null then
+         This.Read_Images (This.Env);
+      end if;
    end Load_Module;
 
    ---------
@@ -1370,178 +1183,6 @@ package body Leander.Handles is
       This.Slots (Slot) := (Integer_Type, Value);
    end Set_Slot;
 
-   --------------------
-   -- Try_Load_Image --
-   --------------------
-
-   function Try_Load_Image
-     (This          : in out Instance'Class;
-      Env           : Leander.Environment.Reference;
-      Source_Path   : String;
-      Full_Coverage : out Boolean)
-      return Boolean
-   is
-      Image_Path : constant String :=
-                     Ada.Directories.Compose
-                       (Ada.Directories.Containing_Directory
-                          (Ada.Directories.Full_Name (Source_Path)),
-                        Ada.Directories.Base_Name (Source_Path),
-                        "skix");
-
-      package Data_Type_Vectors is new Ada.Containers.Vectors
-        (Positive, Leander.Data_Types.Reference, Leander.Data_Types."=");
-      package Type_Class_Vectors is new Ada.Containers.Vectors
-        (Positive, Leander.Core.Type_Classes.Reference,
-         Leander.Core.Type_Classes."=");
-      package Type_Instance_Vectors is new Ada.Containers.Vectors
-        (Positive, Leander.Core.Type_Instances.Reference,
-         Leander.Core.Type_Instances."=");
-
-      --  Annotations arrive in whatever order the image happens to store
-      --  them in (not necessarily Dump_Module's write order -- see
-      --  skit-handles-images.adb, which sorts them by export name), so data
-      --  types/classes/instances are buffered here and applied in the fixed
-      --  order Environment.Elaborate itself requires (data types, then
-      --  classes, then instances) only after Read completes. Fixity has no
-      --  such dependency and is applied immediately.
-      Pending_Data_Types : Data_Type_Vectors.Vector;
-      Pending_Classes    : Type_Class_Vectors.Vector;
-      Pending_Instances  : Type_Instance_Vectors.Vector;
-
-      Record_Length : Ada.Streams.Stream_Element_Offset := 0;
-      --  The length of the source record, which Image_Matches_Source has
-      --  already compared and On_Annotation skips.
-
-      procedure On_Annotation
-        (Export_Name : String;
-         Bytes       : Ada.Streams.Stream_Element_Array);
-
-      -------------------
-      -- On_Annotation --
-      -------------------
-
-      procedure On_Annotation
-        (Export_Name : String;
-         Bytes       : Ada.Streams.Stream_Element_Array)
-      is
-      begin
-         if Has_Prefix (Export_Name, Meta_Prefix) then
-            --  Unlike the datatype/class/instance annotations, which have
-            --  to wait until every annotation has been read and bucketed,
-            --  export state depends on nothing and is applied here.
-            --  Image_Matches_Source has already seen that this is a
-            --  version 4 payload for this very source, so only the export
-            --  state after the record is left to read.
-            declare
-               package BB renames Leander.Byte_Buffers;
-               use type Ada.Streams.Stream_Element_Offset;
-               C : BB.Offset := Bytes'First + 1 + Record_Length;
-            begin
-               Full_Coverage := True;
-               if BB.Get_U8 (Bytes, C) = 0 then
-                  Env.Start_Exports;
-                  for Space in Leander.Environment.Export_Space loop
-                     declare
-                        Count : constant Natural := BB.Get_U32 (Bytes, C);
-                     begin
-                        for I in 1 .. Count loop
-                           Env.Add_Export
-                             (BB.Get_String (Bytes, C), Space);
-                        end loop;
-                     end;
-                  end loop;
-               end if;
-            end;
-         elsif Has_Prefix (Export_Name, Class_Prefix) then
-            Pending_Classes.Append
-              (Leander.Core.Type_Classes.Serialize.Decode (Bytes));
-         elsif Has_Prefix (Export_Name, Data_Type_Prefix) then
-            Pending_Data_Types.Append
-              (Leander.Data_Types.Serialize.Decode (Bytes));
-         elsif Has_Prefix (Export_Name, Instance_Prefix) then
-            Pending_Instances.Append
-              (Leander.Core.Type_Instances.Serialize.Decode (Bytes));
-         elsif Has_Prefix (Export_Name, Fixity_Prefix) then
-            for E of Decode_Fixities (Bytes) loop
-               Leander.Parser.Add_Fixity
-                 (Ada.Strings.Unbounded.To_String (E.Operator),
-                  E.Associativity, E.Priority);
-            end loop;
-         elsif Has_Prefix (Export_Name, Synonym_Prefix) then
-            Decode_Synonyms (Bytes);
-         else
-            --  Exported under its link name; typed under its own.
-            Env.Set_Scheme
-              (Env.Local_Name (Export_Name),
-               Leander.Core.Schemes.Serialize.Decode (Bytes));
-         end if;
-      end On_Annotation;
-
-   begin
-      Full_Coverage := False;
-
-      --  Only an image written for this very source will do (#183): being
-      --  newer than it is not enough, once images are kept somewhere other
-      --  than beside their sources and two sources can share one, or a
-      --  source can be replaced by an older file. Checking reads only the
-      --  image's annotations, so a rejected image costs little, and
-      --  nothing has been loaded into the handle or Env when it is.
-      if not Image_Matches_Source (Image_Path, Source_Path) then
-         return False;
-      end if;
-      Record_Length := Source_Record (Source_Path)'Length;
-
-      Skit.Handles.Images.Read
-        (This.Skit_Handle, Image_Path, On_Annotation'Access);
-
-      --  A module's environment can arrive here already partly seeded --
-      --  notably Leander.Environment.Prelude.Create's hand-built ()/(,)/
-      --  Bool/[] scaffold, which Own_Data_Types (see Dump_Module) exports
-      --  right alongside Prelude.hs's own data types -- so re-registering
-      --  an already-present class/data type is expected, not an error, and
-      --  must be skipped rather than raising on the map's duplicate-key
-      --  check.
-      for DT of Pending_Data_Types loop
-         if not Env.Exists
-           (Leander.Names.Leander_Name (DT.Id),
-            Leander.Environment.Type_Constructor)
-         then
-            Env.Data_Type (DT);
-         end if;
-      end loop;
-
-      for C of Pending_Classes loop
-         if not Env.Exists
-           (Leander.Names.Leander_Name (C.Id), Leander.Environment.Class_Binding)
-         then
-            Env.Type_Class (C);
-         end if;
-      end loop;
-
-      for Inst of Pending_Instances loop
-         Env.Type_Instance
-           (Class_Id      => Inst.Predicate.Class_Id,
-            Constraints   => Inst.Qualifier.Predicates,
-            Instance_Type => Inst.Predicate.Get_Type,
-            Bindings      => null);
-      end loop;
-
-      return True;
-   exception
-      when others =>
-         Full_Coverage := False;
-         return False;
-   end Try_Load_Image;
-
-   -------------------
-   -- Source_Record --
-   -------------------
-
-   function Source_Record
-     (Source_Path : String)
-      return Ada.Streams.Stream_Element_Array
-   is (Leander.Source_Records.Source_Record (Source_Path));
-
    --------------------------
    -- Image_Matches_Source --
    --------------------------
@@ -1550,59 +1191,57 @@ package body Leander.Handles is
      (Image_Path  : String;
       Source_Path : String)
       return Boolean
+   is (Leander.Images.Matches_Source (Image_Path, Source_Path));
+
+   -----------------
+   -- Read_Images --
+   -----------------
+
+   procedure Read_Images
+     (This : in out Instance'Class;
+      Env  : Leander.Environment.Reference)
    is
-   begin
-      if not Ada.Directories.Exists (Image_Path)
-        or else not Ada.Directories.Exists (Source_Path)
-      then
-         return False;
-      end if;
+      use type Leander.Environment.Reference;
 
-      --  Declared here rather than in the function's own declarative
-      --  part, so that a source that cannot be read gives False through
-      --  the handler below rather than an exception.
-      declare
-         Expected : constant Ada.Streams.Stream_Element_Array :=
-                      Source_Record (Source_Path);
-         Matches  : Boolean := False;
+      package Name_Sets is
+        new Ada.Containers.Indefinite_Hashed_Sets
+          (String, Ada.Strings.Hash, "=");
 
-         procedure On_Annotation
-           (Export_Name : String;
-            Bytes       : Ada.Streams.Stream_Element_Array);
+      Visited : Name_Sets.Set;
 
-         -------------------
-         -- On_Annotation --
-         -------------------
+      procedure Visit (Module : Leander.Environment.Reference);
 
-         procedure On_Annotation
-           (Export_Name : String;
-            Bytes       : Ada.Streams.Stream_Element_Array)
-         is
-            use type Ada.Streams.Stream_Element_Array;
-            use type Ada.Streams.Stream_Element_Offset;
-         begin
-            if Has_Prefix (Export_Name, Meta_Prefix)
-              and then Bytes'Length > Expected'Length
-              and then Natural (Bytes (Bytes'First)) = Meta_Version
-            then
-               Matches :=
-                 Bytes (Bytes'First + 1 .. Bytes'First + Expected'Length)
-                   = Expected;
-            end if;
-         end On_Annotation;
+      -----------
+      -- Visit --
+      -----------
 
+      procedure Visit (Module : Leander.Environment.Reference) is
       begin
-         Skit.Handles.Images.Read_Annotations
-           (Image_Path, On_Annotation'Access);
-         return Matches;
-      end;
-   exception
-      when Skit.Handles.Images.Image_Error
-         | Ada.Directories.Name_Error
-         | Ada.Directories.Use_Error
-         =>
-         return False;
-   end Image_Matches_Source;
+         if Module = null or else Visited.Contains (Module.Name) then
+            return;
+         end if;
+         Visited.Include (Module.Name);
+
+         for Import of Module.Imported loop
+            Visit (Import);
+         end loop;
+
+         declare
+            Image : constant String := Leander.Parser.Image_Of (Module);
+         begin
+            if Image /= ""
+              and then not (This.Images.Contains (Image)
+                            and then This.Images (Image) = Module)
+            then
+               Skit.Handles.Images.Read (This.Skit_Handle, Image);
+               This.Images.Include (Image, Module);
+            end if;
+         end;
+      end Visit;
+
+   begin
+      Visit (Env);
+   end Read_Images;
 
    ------------
    -- Set_IO --

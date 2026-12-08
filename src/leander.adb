@@ -381,13 +381,14 @@ package body Leander is
    -----------------
 
    procedure Load_Module
-     (This : Handle'Class;
-      Path : String)
+     (This        : Handle'Class;
+      Path        : String;
+      From_Source : Boolean := False)
    is
       Reports : Collection (This.H);
       pragma Unreferenced (Reports);
    begin
-      This.H.Load_Module (Path);
+      This.H.Load_Module (Path, From_Source);
    end Load_Module;
 
    ----------

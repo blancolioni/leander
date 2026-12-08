@@ -146,8 +146,12 @@ package Leander is
       return String;
 
    procedure Load_Module
-     (This : Handle'Class;
-      Path : String);
+     (This        : Handle'Class;
+      Path        : String;
+      From_Source : Boolean := False);
+   --  Load the module at Path and make it the handle's. A module with an
+   --  image for its source as it is now is built from the image, unless
+   --  From_Source says to compile it (#167).
 
    type Diagnostic is
       record
@@ -204,7 +208,9 @@ package Leander is
       Module_Name : String := "module");
    --  Write the current module to the image at Path. Source_Path is the
    --  file it was compiled from: the image records it, and is loaded only
-   --  for that file as it is now.
+   --  for that file as it is now, and for the modules it imports as they
+   --  are now. The module must have been compiled (Load_Module's
+   --  From_Source), not built from its own image.
 
    procedure Report
      (This : Handle'Class);

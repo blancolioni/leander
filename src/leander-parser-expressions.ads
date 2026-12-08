@@ -79,9 +79,9 @@ private package Leander.Parser.Expressions is
 
    function All_Fixities return Fixity_Info_Array;
    --  Every operator fixity declaration registered so far (the table is a
-   --  single process-global, not per-module -- see leander-handles.adb's
-   --  Dump_Module/Try_Load_Image for why that's fine here: a .skix that
-   --  fully covers a module also carries its fixity declarations, restored
-   --  by re-calling Add_Fixity on load rather than by re-parsing them).
+   --  single process-global, not per-module -- see Leander.Images for
+   --  why that's fine here: a .skix also carries the fixity declarations,
+   --  restored by re-calling Add_Fixity on load rather than by
+   --  re-parsing them).
 
 end Leander.Parser.Expressions;

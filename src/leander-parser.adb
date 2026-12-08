@@ -45,7 +45,29 @@ package body Leander.Parser is
          --  The full name of the source Env was loaded from, if known.
          Identity : String (1 .. Record_Length);
          --  That source's record when it was loaded.
+         Image    : Ada.Strings.Unbounded.Unbounded_String;
+         --  The image Env was built from, or "" if it was compiled.
+         Hash     : Interfaces.Unsigned_64 := 0;
+         Hashed   : Boolean := False;
+         --  Module_Hash for Env, once it has been asked for.
       end record;
+
+   package Module_Import_Maps is
+     new Ada.Containers.Indefinite_Hashed_Maps
+       (Key_Type        => String,
+        Element_Type    => Leander.Images.Import_Array,
+        Hash            => Ada.Strings.Hash,
+        Equivalent_Keys => "=",
+        "="             => Leander.Images."=");
+
+   Module_Import_Map : Module_Import_Maps.Map;
+   --  Each module's import declarations, as it was last loaded.
+
+   function Imported_Hash
+     (Env : Leander.Environment.Reference)
+      return Interfaces.Unsigned_64;
+   --  Module_Hash for Env, an imported module, kept with it once worked
+   --  out. 0 for a module that is not the loaded one of its name.
 
    package Loaded_Module_Maps is
      new Ada.Containers.Indefinite_Hashed_Maps
@@ -96,10 +118,11 @@ package body Leander.Parser is
    --  again; a handle that has it keeps it (#194).
 
    procedure Remember
-     (Name : String;
-      Env  : Leander.Environment.Reference;
-      Full : String;
-      Identity : String);
+     (Name     : String;
+      Env      : Leander.Environment.Reference;
+      Full     : String;
+      Identity : String;
+      Image    : String := "");
 
    Loading_Modules   : Module_Name_Sets.Set;
    --  Modules whose parse is in progress, so that a cycle is a diagnostic
@@ -338,11 +361,21 @@ package body Leander.Parser is
      (Name     : String;
       Env      : Leander.Environment.Reference;
       Full     : String;
-      Identity : String)
+      Identity : String;
+      Image    : String := "")
    is
    begin
       Loaded_Module_Map.Include
-        (Name, (Full'Length, Identity'Length, Env, Full, Identity));
+        (Name,
+         (Path_Length   => Full'Length,
+          Record_Length => Identity'Length,
+          Env           => Env,
+          Path          => Full,
+          Identity      => Identity,
+          Image         =>
+            Ada.Strings.Unbounded.To_Unbounded_String (Image),
+          Hash          => 0,
+          Hashed        => False));
       Known_Modules.Include (Name);
       if Full /= "" then
          Loaded_Path_Map.Include (Full, Name);
@@ -350,8 +383,9 @@ package body Leander.Parser is
    end Remember;
 
    function Load_Module
-     (Context : in out Parse_Context'Class;
-      Path    : String)
+     (Context     : in out Parse_Context'Class;
+      Path        : String;
+      From_Source : Boolean := False)
       return Leander.Environment.Reference
    is
       --  Keyed and opened by full name, so that the same file reached by
@@ -360,10 +394,19 @@ package body Leander.Parser is
       Name : Ada.Strings.Unbounded.Unbounded_String;
       Env  : Leander.Environment.Reference;
       Errors_Before : constant Natural := Leander.Errors.Error_Count;
+
+      function Acceptable
+        (Loaded : Leander.Environment.Reference)
+         return Boolean
+      is (Loaded /= null
+          and then (not From_Source or else Image_Of (Loaded) = ""));
+      --  A loaded module will do, unless it has to be compiled and was
+      --  built from its image instead.
+
    begin
       if Loaded_Path_Map.Contains (Full) then
          Env := Current_Module (Loaded_Path_Map (Full));
-         if Env /= null then
+         if Acceptable (Env) then
             return Env;
          end if;
       end if;
@@ -385,6 +428,8 @@ package body Leander.Parser is
          Module   : constant String := To_String (Name);
          Base     : constant String := Ada.Directories.Base_Name (Path);
          Identity : constant String := Identity_Of (Full);
+         Image    : constant String := Leander.Images.Image_Path (Full);
+         From_Image : Boolean := False;
       begin
          if Module = "" then
             Close;
@@ -400,11 +445,12 @@ package body Leander.Parser is
          end if;
 
          Env := Current_Module (Module);
-         if Env /= null then
+         if Acceptable (Env) then
             Close;
             Loaded_Path_Map.Include (Full, Module);
             return Env;
          end if;
+         Env := null;
 
          if Loading_Modules.Contains (Module) then
             Error ("module " & Module & " is part of an import cycle");
@@ -419,9 +465,18 @@ package body Leander.Parser is
          --  already open. That nesting is safe: the lexer keeps its token
          --  state per open file.
          begin
-            Env := Leander.Parser.Modules.Parse_Module
-              (Context, Module,
-               From_Dir => Ada.Directories.Containing_Directory (Full));
+            if not From_Source then
+               Env := Leander.Parser.Modules.Load_Image
+                 (Context, Module, Full, Image,
+                  From_Dir => Ada.Directories.Containing_Directory (Full));
+               From_Image := Env /= null;
+            end if;
+
+            if not From_Image then
+               Env := Leander.Parser.Modules.Parse_Module
+                 (Context, Module,
+                  From_Dir => Ada.Directories.Containing_Directory (Full));
+            end if;
          exception
             when others =>
                --  Parse_Module absorbs Parse_Error itself, but anything it
@@ -434,9 +489,15 @@ package body Leander.Parser is
          end;
 
          Loading_Modules.Exclude (Module);
-         Remember (Module, Env, Full, Identity);
+         Remember (Module, Env, Full, Identity,
+                   Image => (if From_Image then Image else ""));
          Close;
-         Env.Elaborate;
+
+         --  A module built from its image has nothing to elaborate: its
+         --  bindings were compiled when the image was written.
+         if not From_Image then
+            Env.Elaborate;
+         end if;
 
          --  A module that failed, or that imports one that failed, is not
          --  kept: loading it again compiles it again, and reports again,
@@ -523,30 +584,128 @@ package body Leander.Parser is
       return Result & ".hs";
    end Module_Source_Name;
 
-   ----------------------------
-   -- Register_Loaded_Module --
-   ----------------------------
+   -------------------
+   -- Forget_Module --
+   -------------------
 
-   procedure Register_Loaded_Module
-     (Context : in out Parse_Context'Class;
-      Name    : String;
-      Env     : Leander.Environment.Reference;
-      Path    : String := "")
-   is
-      pragma Unreferenced (Context);
+   procedure Forget_Module (Name : String) is
    begin
-      if Current_Module (Name) = null then
-         if Path = "" then
-            Remember (Name, Env, "", "");
-         else
-            declare
-               Full : constant String := Ada.Directories.Full_Name (Path);
-            begin
-               Remember (Name, Env, Full, Identity_Of (Full));
-            end;
-         end if;
+      Loaded_Module_Map.Exclude (Name);
+   end Forget_Module;
+
+   --------------
+   -- Image_Of --
+   --------------
+
+   function Image_Of
+     (Env : Leander.Environment.Reference)
+      return String
+   is
+   begin
+      if Env /= null
+        and then Loaded_Module_Map.Contains (Env.Name)
+        and then Loaded_Module_Map (Env.Name).Env = Env
+      then
+         return Ada.Strings.Unbounded.To_String
+           (Loaded_Module_Map (Env.Name).Image);
+      else
+         return "";
       end if;
-   end Register_Loaded_Module;
+   end Image_Of;
+
+   ---------------------
+   -- Image_Of_Module --
+   ---------------------
+
+   function Image_Of_Module (Name : String) return String is
+   begin
+      if Loaded_Module_Map.Contains (Name) then
+         return Ada.Strings.Unbounded.To_String
+           (Loaded_Module_Map (Name).Image);
+      else
+         return "";
+      end if;
+   end Image_Of_Module;
+
+   -------------------
+   -- Imported_Hash --
+   -------------------
+
+   function Imported_Hash
+     (Env : Leander.Environment.Reference)
+      return Interfaces.Unsigned_64
+   is
+      Name : constant String := Env.Name;
+   begin
+      if not Loaded_Module_Map.Contains (Name)
+        or else Loaded_Module_Map (Name).Env /= Env
+        or else Loaded_Module_Map (Name).Path = ""
+      then
+         return 0;
+      end if;
+
+      if not Loaded_Module_Map (Name).Hashed then
+         declare
+            Hash : constant Interfaces.Unsigned_64 :=
+                     Module_Hash (Loaded_Module_Map (Name).Path, Env);
+            Item : constant Loaded_Module_Maps.Reference_Type :=
+                     Loaded_Module_Map.Reference (Name);
+         begin
+            Item.Hash := Hash;
+            Item.Hashed := True;
+         end;
+      end if;
+      return Loaded_Module_Map (Name).Hash;
+   end Imported_Hash;
+
+   -----------------
+   -- Module_Hash --
+   -----------------
+
+   function Module_Hash
+     (Source_Path : String;
+      Env         : Leander.Environment.Reference)
+      return Interfaces.Unsigned_64
+   is
+      use Leander.Source_Records;
+      Result : Digest :=
+                 Add (Empty_Digest, Content_Record (Source_Path));
+   begin
+      for Import of Env.Imported loop
+         Result := Add (Result, Import.Name);
+         Result :=
+           Add (Result, Interfaces.Unsigned_64'Image (Imported_Hash (Import)));
+      end loop;
+      return Result;
+   end Module_Hash;
+
+   --------------------
+   -- Module_Imports --
+   --------------------
+
+   function Module_Imports
+     (Name : String)
+      return Leander.Images.Import_Array
+   is
+   begin
+      if Module_Import_Map.Contains (Name) then
+         return Module_Import_Map (Name);
+      else
+         return [];
+      end if;
+   end Module_Imports;
+
+   ------------------------
+   -- Set_Module_Imports --
+   ------------------------
+
+   procedure Set_Module_Imports
+     (Name    : String;
+      Imports : Leander.Images.Import_Array)
+   is
+   begin
+      Module_Import_Map.Include (Name, Imports);
+   end Set_Module_Imports;
 
    -------------------------
    -- Resolve_Module_Path --
