@@ -3,6 +3,7 @@ with Ada.Containers.Indefinite_Hashed_Maps;
 with Ada.Containers.Indefinite_Hashed_Sets;
 with Ada.Containers.Indefinite_Vectors;
 with Ada.Directories;
+with Ada.Streams;
 with Ada.Strings.Fixed;
 with Ada.Strings.Hash;
 
@@ -14,8 +15,11 @@ with Leander.Parser.Expressions;
 with Leander.Parser.Modules;
 
 with Leander.Resources;
+with Leander.Source_Records;
 
 package body Leander.Parser is
+
+   use type Leander.Environment.Reference;
 
    function Is_Alphanumeric_Identifier (Name : String) return Boolean
    is (Ada.Characters.Handling.Is_Letter (Name (Name'First))
@@ -34,13 +38,28 @@ package body Leander.Parser is
         Hash                => Ada.Strings.Hash,
         Equivalent_Elements => "=");
 
+   type Loaded_Module (Path_Length, Record_Length : Natural) is
+      record
+         Env      : Leander.Environment.Reference;
+         Path     : String (1 .. Path_Length);
+         --  The full name of the source Env was loaded from, if known.
+         Identity : String (1 .. Record_Length);
+         --  That source's record when it was loaded.
+      end record;
+
    package Loaded_Module_Maps is
      new Ada.Containers.Indefinite_Hashed_Maps
        (Key_Type        => String,
-        Element_Type    => Leander.Environment.Reference,
+        Element_Type    => Loaded_Module,
         Hash            => Ada.Strings.Hash,
-        Equivalent_Keys => "=",
-        "="             => Leander.Environment."=");
+        Equivalent_Keys => "=");
+
+   package Module_Path_Maps is
+     new Ada.Containers.Indefinite_Hashed_Maps
+       (Key_Type        => String,
+        Element_Type    => String,
+        Hash            => Ada.Strings.Hash,
+        Equivalent_Keys => "=");
 
    package String_Vectors is
      new Ada.Containers.Indefinite_Vectors (Positive, String);
@@ -48,12 +67,39 @@ package body Leander.Parser is
    Loaded_Module_Map : Loaded_Module_Maps.Map;
    --  Keyed by dotted module name, as read from a module's own header.
    --  This is the authoritative "already loaded" answer: a module is
-   --  loaded once however many files or import declarations name it.
+   --  loaded once however many files or import declarations name it, for
+   --  as long as it is current (see Current_Module).
 
-   Loaded_Path_Map   : Loaded_Module_Maps.Map;
-   --  Keyed by full source path, so that loading the same file twice does
-   --  not have to reopen it just to read its header. A miss here is only
-   --  ever a cost, never an error: the name map above still catches it.
+   Loaded_Path_Map   : Module_Path_Maps.Map;
+   --  Full source path to module name, so that loading the same file
+   --  twice does not have to reopen it just to read its header. A miss
+   --  here is only ever a cost, never an error: the name map above still
+   --  catches it.
+
+   Known_Modules     : Module_Name_Sets.Set;
+   --  Every module name ever in Loaded_Module_Map. One that has left it,
+   --  because its load failed or it went out of date, can no longer be
+   --  current for a module that imported it.
+
+   function Identity_Of (Full : String) return String;
+   --  Full's source record, or "" if it can't be read.
+
+   function Is_Current (Item : Loaded_Module) return Boolean;
+   --  Item's source is as it was when Item was loaded, and every module
+   --  it imported is still the current one of that name.
+
+   function Current_Module
+     (Name : String)
+      return Leander.Environment.Reference;
+   --  The loaded module Name, or null if there is none or it is out of
+   --  date. An out-of-date module is forgotten, so that it is loaded
+   --  again; a handle that has it keeps it (#194).
+
+   procedure Remember
+     (Name : String;
+      Env  : Leander.Environment.Reference;
+      Full : String;
+      Identity : String);
 
    Loading_Modules   : Module_Name_Sets.Set;
    --  Modules whose parse is in progress, so that a cycle is a diagnostic
@@ -216,6 +262,93 @@ package body Leander.Parser is
    -- Load_Module --
    -----------------
 
+   --------------------
+   -- Current_Module --
+   --------------------
+
+   function Current_Module
+     (Name : String)
+      return Leander.Environment.Reference
+   is
+   begin
+      if not Loaded_Module_Map.Contains (Name) then
+         return null;
+      elsif Is_Current (Loaded_Module_Map (Name)) then
+         return Loaded_Module_Map (Name).Env;
+      else
+         Loaded_Module_Map.Delete (Name);
+         return null;
+      end if;
+   end Current_Module;
+
+   -----------------
+   -- Identity_Of --
+   -----------------
+
+   function Identity_Of (Full : String) return String is
+      Bytes : constant Ada.Streams.Stream_Element_Array :=
+                Leander.Source_Records.Source_Record (Full);
+      Index : Natural := 0;
+   begin
+      return Result : String (1 .. Bytes'Length) do
+         for B of Bytes loop
+            Index := Index + 1;
+            Result (Index) := Character'Val (B);
+         end loop;
+      end return;
+   exception
+      when others =>
+         return "";
+   end Identity_Of;
+
+   ----------------
+   -- Is_Current --
+   ----------------
+
+   function Is_Current (Item : Loaded_Module) return Boolean is
+   begin
+      if Item.Path /= ""
+        and then (Item.Identity = ""
+                  or else Identity_Of (Item.Path) /= Item.Identity)
+      then
+         return False;
+      end if;
+
+      for Import of Item.Env.Imported loop
+         declare
+            Name : constant String := Import.Name;
+         begin
+            if Known_Modules.Contains (Name)
+              and then (not Loaded_Module_Map.Contains (Name)
+                        or else Loaded_Module_Map (Name).Env /= Import
+                        or else not Is_Current (Loaded_Module_Map (Name)))
+            then
+               return False;
+            end if;
+         end;
+      end loop;
+      return True;
+   end Is_Current;
+
+   --------------
+   -- Remember --
+   --------------
+
+   procedure Remember
+     (Name     : String;
+      Env      : Leander.Environment.Reference;
+      Full     : String;
+      Identity : String)
+   is
+   begin
+      Loaded_Module_Map.Include
+        (Name, (Full'Length, Identity'Length, Env, Full, Identity));
+      Known_Modules.Include (Name);
+      if Full /= "" then
+         Loaded_Path_Map.Include (Full, Name);
+      end if;
+   end Remember;
+
    function Load_Module
      (Context : in out Parse_Context'Class;
       Path    : String)
@@ -229,7 +362,10 @@ package body Leander.Parser is
       Errors_Before : constant Natural := Leander.Errors.Error_Count;
    begin
       if Loaded_Path_Map.Contains (Full) then
-         return Loaded_Path_Map (Full);
+         Env := Current_Module (Loaded_Path_Map (Full));
+         if Env /= null then
+            return Env;
+         end if;
       end if;
 
       Open (Full);
@@ -246,8 +382,9 @@ package body Leander.Parser is
 
       declare
          use Ada.Strings.Unbounded;
-         Module : constant String := To_String (Name);
-         Base   : constant String := Ada.Directories.Base_Name (Path);
+         Module   : constant String := To_String (Name);
+         Base     : constant String := Ada.Directories.Base_Name (Path);
+         Identity : constant String := Identity_Of (Full);
       begin
          if Module = "" then
             Close;
@@ -262,10 +399,10 @@ package body Leander.Parser is
                    & Last_Name_Component (Module) & ".hs");
          end if;
 
-         if Loaded_Module_Map.Contains (Module) then
+         Env := Current_Module (Module);
+         if Env /= null then
             Close;
-            Env := Loaded_Module_Map (Module);
-            Loaded_Path_Map.Insert (Full, Env);
+            Loaded_Path_Map.Include (Full, Module);
             return Env;
          end if;
 
@@ -297,8 +434,7 @@ package body Leander.Parser is
          end;
 
          Loading_Modules.Exclude (Module);
-         Loaded_Module_Map.Insert (Module, Env);
-         Loaded_Path_Map.Insert (Full, Env);
+         Remember (Module, Env, Full, Identity);
          Close;
          Env.Elaborate;
 
@@ -331,9 +467,14 @@ package body Leander.Parser is
       Saved       : constant Leander.Environment.Reference := Context.Env;
       Saved_Scope : constant Leander.Scopes.Reference := Context.Scope;
    begin
-      if Loaded_Module_Map.Contains (Name) then
-         return Loaded_Module_Map (Name);
-      end if;
+      declare
+         Env : constant Leander.Environment.Reference :=
+                 Current_Module (Name);
+      begin
+         if Env /= null then
+            return Env;
+         end if;
+      end;
 
       if Loading_Modules.Contains (Name) then
          return null;
@@ -394,18 +535,16 @@ package body Leander.Parser is
    is
       pragma Unreferenced (Context);
    begin
-      if not Loaded_Module_Map.Contains (Name) then
-         Loaded_Module_Map.Insert (Name, Env);
-      end if;
-
-      if Path /= "" then
-         declare
-            Full : constant String := Ada.Directories.Full_Name (Path);
-         begin
-            if not Loaded_Path_Map.Contains (Full) then
-               Loaded_Path_Map.Insert (Full, Env);
-            end if;
-         end;
+      if Current_Module (Name) = null then
+         if Path = "" then
+            Remember (Name, Env, "", "");
+         else
+            declare
+               Full : constant String := Ada.Directories.Full_Name (Path);
+            begin
+               Remember (Name, Env, Full, Identity_Of (Full));
+            end;
+         end if;
       end if;
    end Register_Loaded_Module;
 
