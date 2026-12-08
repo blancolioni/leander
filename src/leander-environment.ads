@@ -209,6 +209,31 @@ package Leander.Environment is
    --  cannot answer this: Import copies into them, so by the time anyone
    --  asks, an inherited name looks exactly like a declared one.
 
+   procedure Type_Synonym
+     (This : in out Abstraction;
+      Name : String)
+      is abstract;
+   --  Record that this module declares the type synonym Name. The
+   --  process's synonym table (Leander.Core.Type_Synonyms) holds its
+   --  definition under Canonical_Name (Name) (#164).
+
+   function Synonym_Key
+     (This : Abstraction;
+      Name : String)
+      return String
+      is abstract;
+   --  The key the synonym table holds the synonym this module may write
+   --  as Name under: one it declares, or one an import brought in, bare
+   --  or qualified as the import allows. "" when Name is no synonym here.
+   --  A synonym is a type name, so Import passes it on as it does a data
+   --  type, and an import or export list names it the same way.
+
+   function Own_Synonyms
+     (This : Abstraction)
+      return Leander.Names.Name_Array
+      is abstract;
+   --  The synonyms this module declares itself, for its image to carry.
+
    procedure Start_Exports (This : in out Abstraction) is abstract;
    procedure Add_Export
      (This  : in out Abstraction;
@@ -256,9 +281,10 @@ package Leander.Environment is
       Space : Export_Space)
       return Boolean
       is abstract;
-   --  Whether this module's tables have Name in Space: a type or class
-   --  for Type_Names, a constructor or a value for Value_Names.  What the
-   --  module may write, whether it declared it or imported it.
+   --  Whether this module's tables have Name in Space: a type, a synonym
+   --  or a class for Type_Names, a constructor or a value for
+   --  Value_Names.  What the module may write, whether it declared it or
+   --  imported it.
 
    function Origin
      (This  : Abstraction;

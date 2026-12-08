@@ -24,7 +24,7 @@ package Leander.Images is
    --  annotation to travel in. They are namespaced by module, so images
    --  loaded into one machine don't collide.
 
-   Version : constant := 8;
+   Version : constant := 9;
    --  The meta payload's version.
    --  1: a bare version byte, meaning only "this image covers everything".
    --  2: that byte followed by the module's export state.
@@ -40,6 +40,7 @@ package Leander.Images is
    --     copied, so an older reader can't load it.
    --  8: as 7, with only the module's own fixities, keyed by operator,
    --     rather than the whole process's table (#164).
+   --  9: as 8, with only the module's own synonyms, by key (#164).
    --  An image of any other version is ignored, and the source compiled.
 
    Class_Prefix     : constant String := "class:";
@@ -76,10 +77,12 @@ package Leander.Images is
    --  The fixity declarations Module made. An importer finds the fixity of
    --  an operator another module declared in that module's image (#164).
 
-   function Encode_Synonyms return Ada.Streams.Stream_Element_Array;
-   --  Every type synonym so far, which are also one table. A synonym is
-   --  erased before anything runs, so the values hold no trace of one,
-   --  but a module that imports this one may name it.
+   function Encode_Synonyms
+     (Env : Leander.Environment.Reference)
+      return Ada.Streams.Stream_Element_Array;
+   --  The type synonyms Env declares, by key (#164). A synonym is erased
+   --  before anything runs, so the values hold no trace of one, but a
+   --  module that imports this one may name it.
 
    type Contents is tagged private;
    --  An image's annotations, read but not applied.

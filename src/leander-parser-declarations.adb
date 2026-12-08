@@ -516,8 +516,8 @@ package body Leander.Parser.Declarations is
       --  Checked before the head is parsed: To_Core expands a synonym, so
       --  by the time there is a core type the name has already been
       --  rewritten into whatever it stands for.
-      if Leander.Core.Type_Synonyms.Exists
-        (Leander.Core.To_Conid (Tok_Text))
+      if Context.Environment.Declares (Tok_Text)
+        and then Context.Environment.Synonym_Key (Tok_Text) /= ""
       then
          Error (Tok_Text & " is already a type synonym");
          Skip_Declaration;
@@ -776,9 +776,12 @@ package body Leander.Parser.Declarations is
             end if;
 
             Leander.Core.Type_Synonyms.Add
-              (Name       => Leander.Core.To_Conid (Name),
+              (Name       =>
+                 Leander.Core.To_Conid
+                   (Context.Environment.Canonical_Name (Name)),
                Parameters => Parameters (1 .. Count),
                Definition => Definition);
+            Context.Environment.Type_Synonym (Name);
          end;
       end;
    end Parse_Type_Synonym_Declaration;

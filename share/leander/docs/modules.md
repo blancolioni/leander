@@ -184,9 +184,9 @@ there is to report.
 
 A module built from its image:
 - **Declarations:** it declares the module's data types, classes,
-  instances, value types, export list and re-exports. It adds the
-  fixities the module declared, by operator, and its synonyms, to the
-  process's tables.
+  instances, synonyms, value types, export list and re-exports. It adds
+  the fixities and synonyms the module declared to the process's tables,
+  each under its key.
 - **Bindings:** it has none, and is not elaborated.
 - **Caching:** it is cached like any other module.
 
@@ -307,7 +307,8 @@ location with the module's scope (`Scopes.Defer_Type`).
 once the declarations are all in, unless it is then one of:
 - a type or class in the module's environment, which holds only what its
   imports made visible bare;
-- a synonym;
+- a synonym the module declares, which it may name above its
+  declaration;
 - a machine primitive (`Core.Types.Is_Primitive_Name`: `Char`, `Int`,
   `Integer`, `Float`, `Double`).
 
@@ -408,13 +409,22 @@ goes through `Leander.Parser.Add_Fixity` → `Set_Fixity`, never
 `Expressions.Add_Fixity`, which calls `Warning` and raises outside a lexer
 session.
 
-**Type synonyms stay process-global.** `Leander.Core.Type_Synonyms`' table
-is package-level state, because expansion happens inside
-`Syntax.Types.To_Core`, which has no environment to consult. So
-`type String = [Char]` is visible in every module regardless of any import
-or export list. Scoping synonyms is a separate piece of work (#164). Until
-then, a handle that loads a new version of a module also changes the
-synonyms an older handle parses with.
+**A synonym is a type name.** A module's environment holds its synonyms
+with its other type names, and `Environment.Import` passes them on as it
+does data types, by the import and export lists: `import Prelude hiding
+(String)` leaves `String` out, and `A.Count` names module A's `Count`
+(#164). The Prelude exports `String`, `ShowS`, `ReadS` and `FilePath`, as
+the Report's does.
+
+The definitions are still in one table for the process,
+`Leander.Core.Type_Synonyms`, because expansion happens inside
+`Syntax.Types.To_Core`, which has no environment to consult. So the table
+is keyed by each synonym's key, such as `Prelude.String`, and the parser
+names a synonym in scope by that key (`Environment.Synonym_Key`). Two
+modules can declare a synonym of one name, because they are two keys. A
+module may use its own synonym above its declaration, where the parser
+can't know it yet: `Expand` looks a bare name up among the synonyms of
+the module being compiled as well.
 
 **The implicit Prelude import is an ordinary import.** It is a
 synthesised `import Prelude` rather than a special case, made after the
@@ -455,8 +465,6 @@ and by the handle's `Compile` and `Infer_Type`.
   leaves that module's interface alone. Now that images import other
   modules' values by name, a hash of the imports' interfaces would do,
   but the hash is still of their sources.
-- Every image carries the whole process's synonym table, because it is
-  still process-wide (#164).
 - A qualified operator can't be written infix (`a M.+ b`), only in a
   section (`(M.+)`), so a qualified operator's fixity is never asked
   for (#165).

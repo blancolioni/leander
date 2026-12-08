@@ -1,4 +1,7 @@
 with Ada.Containers.Vectors;
+with Ada.Strings.Fixed;
+
+with Leander.Prelude_Names;
 
 package body Leander.Core.Type_Synonyms is
 
@@ -18,6 +21,13 @@ package body Leander.Core.Type_Synonyms is
    Synonyms : Synonym_Vectors.Vector;
 
    function Index_Of (Name : Conid) return Natural;
+
+   function Head_Index (Head : Conid) return Natural;
+   --  The synonym a type constructor named Head stands for, or 0. The
+   --  parser names a synonym in scope by its key, but one a module uses
+   --  above its declaration was not in scope yet, and is named as
+   --  written: so a bare name is also looked for among the synonyms of
+   --  the module being compiled, the only ones it can be (#164).
 
    ---------
    -- Add --
@@ -101,12 +111,14 @@ package body Leander.Core.Type_Synonyms is
       Synonyms.Clear;
    end Clear;
 
-   -----------
-   -- Count --
-   -----------
+   ----------------
+   -- Definition --
+   ----------------
 
-   function Count return Natural
-   is (Natural (Synonyms.Length));
+   function Definition
+     (Name : Conid)
+      return Leander.Core.Types.Reference
+   is (Leander.Core.Types.Reference (Synonyms (Index_Of (Name)).Definition));
 
    ------------
    -- Exists --
@@ -156,7 +168,7 @@ package body Leander.Core.Type_Synonyms is
 
       declare
          Head  : constant Conid := Walk.Constructor.Id;
-         Index : constant Natural := Index_Of (Head);
+         Index : constant Natural := Head_Index (Head);
       begin
          if Index = 0 then
             return T;
@@ -188,6 +200,25 @@ package body Leander.Core.Type_Synonyms is
       end;
    end Expand;
 
+   ----------------
+   -- Head_Index --
+   ----------------
+
+   function Head_Index (Head : Conid) return Natural is
+      Name  : constant String := To_String (Head);
+      Index : constant Natural := Index_Of (Head);
+   begin
+      if Index /= 0
+        or else Ada.Strings.Fixed.Index (Name, ".") /= 0
+        or else Leander.Prelude_Names.Compiling = ""
+      then
+         return Index;
+      end if;
+
+      return Index_Of
+        (To_Conid (Leander.Prelude_Names.Compiling & "." & Name));
+   end Head_Index;
+
    --------------
    -- Index_Of --
    --------------
@@ -204,28 +235,5 @@ package body Leander.Core.Type_Synonyms is
       end loop;
       return 0;
    end Index_Of;
-
-   -------------------
-   -- Synonym_Arity --
-   -------------------
-
-   function Synonym_Arity (Index : Positive) return Natural
-   is (Synonyms (Index).Arity);
-
-   ------------------------
-   -- Synonym_Definition --
-   ------------------------
-
-   function Synonym_Definition
-     (Index : Positive)
-      return Leander.Core.Types.Reference
-   is (Leander.Core.Types.Reference (Synonyms (Index).Definition));
-
-   ------------------
-   -- Synonym_Name --
-   ------------------
-
-   function Synonym_Name (Index : Positive) return Conid
-   is (Synonyms (Index).Name);
 
 end Leander.Core.Type_Synonyms;
