@@ -1575,6 +1575,24 @@ package body Leander.Tests.Integration is
       --  A constraint provides its superclasses (issue #129)
 
       Test_Module
+        ("module: an instance with no where",
+         Test_Root & "test_54_no_where.hs",
+         "nwBool", "1",
+         Handle);
+      Test_Module
+        ("module: an instance with a where",
+         Test_Root & "test_54_no_where.hs",
+         "nwChar", "2",
+         Handle);
+      Test_Module
+        ("module: a class with no where",
+         Test_Root & "test_54_no_where.hs",
+         "nwLabelled", "11",
+         Handle);
+      Test_Module_Reports
+        ("module: an instance head followed by something else",
+         Test_Root & "test_54_where_missing.hs");
+      Test_Module
         ("module: superclass: scSameInt",
          Test_Root & "test_33_superclasses.hs",
          "scSameInt", "K",
