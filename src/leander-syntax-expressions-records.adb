@@ -1,6 +1,7 @@
 with Ada.Strings.Unbounded;
 
 with Leander.Data_Types;
+with Leander.Prelude_Names;
 with Leander.Syntax.Records;
 
 package body Leander.Syntax.Expressions.Records is
@@ -17,7 +18,7 @@ package body Leander.Syntax.Expressions.Records is
       Message  : String)
       return Reference
    is (Application
-         (Location, Variable (Location, "error"),
+         (Location, Variable (Location, Leander.Prelude_Names.Key ("error")),
           String_Literal (Location, Message)));
    --  error "Message", for a field that is missing or cannot be updated.
 

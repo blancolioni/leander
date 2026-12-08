@@ -6,6 +6,7 @@ with Ada.Strings.Fixed.Hash;
 with Ada.Text_IO;
 
 with Leander.Names;
+with Leander.Prelude_Names;
 with Leander.Parser.Tokens;            use Leander.Parser.Tokens;
 with Leander.Parser.Lexical;           use Leander.Parser.Lexical;
 
@@ -17,6 +18,10 @@ with Leander.Syntax.Bindings;
 with Leander.Syntax.Expressions;
 
 package body Leander.Parser.Expressions is
+
+   function Prelude_Key (Name : String) return String
+     renames Leander.Prelude_Names.Key;
+   --  How the code this parser generates names a Prelude entity (#222).
 
    type Fixity_Record is
       record
@@ -143,7 +148,8 @@ package body Leander.Parser.Expressions is
       Args : Expression_Lists.List)
       return Syntax.Expressions.Reference
    is (Call
-       (Syntax.Expressions.Variable (Args.First_Element.Location, Name),
+       (Syntax.Expressions.Variable
+          (Args.First_Element.Location, Prelude_Key (Name)),
           Args));
 
    ----------------
@@ -877,9 +883,11 @@ package body Leander.Parser.Expressions is
       --  applied at exactly one site -- generalising it would strand any
       --  class constraint the condition raises.
       Bs.Add_Binding
-        (Loc, Fn, [Syntax.Patterns.Constructor (Loc, "True", [])], T);
+        (Loc, Fn,
+         [Syntax.Patterns.Constructor (Loc, Prelude_Key ("True"), [])], T);
       Bs.Add_Binding
-        (Loc, Fn, [Syntax.Patterns.Constructor (Loc, "False", [])], F);
+        (Loc, Fn,
+         [Syntax.Patterns.Constructor (Loc, Prelude_Key ("False"), [])], F);
       return Syntax.Expressions.Let
         (Loc, Bs,
          Leander.Syntax.Expressions.Application
@@ -932,7 +940,7 @@ package body Leander.Parser.Expressions is
       for I in reverse 1 .. Guards.Last_Index - 1 loop
          Cond := Make_If
            (Loc, Guards (I), Cond,
-            Syntax.Expressions.Constructor (Loc, "False"));
+            Syntax.Expressions.Constructor (Loc, Prelude_Key ("False")));
       end loop;
 
       return Make_If (Loc, Cond, Arm, Rest);
@@ -1365,12 +1373,15 @@ package body Leander.Parser.Expressions is
                   F := Parse_Expression (Context);
                else
                   Error ("missing 'else'");
-                  F := Syntax.Expressions.Constructor (Loc, "False");
+                  F := Syntax.Expressions.Constructor
+                         (Loc, Prelude_Key ("False"));
                end if;
             else
                Error ("missing 'then'");
-               T := Syntax.Expressions.Constructor (Loc, "True");
-               F := Syntax.Expressions.Constructor (Loc, "False");
+               T := Syntax.Expressions.Constructor
+                      (Loc, Prelude_Key ("True"));
+               F := Syntax.Expressions.Constructor
+                      (Loc, Prelude_Key ("False"));
             end if;
 
             return Make_If (Loc, Cond, T, F);
@@ -1425,7 +1436,7 @@ package body Leander.Parser.Expressions is
                           (Stmt.Location,
                            Variable
                              (Stmt.Location,
-                              ">>"),
+                              Prelude_Key (">>")),
                            Stmt.Expression),
                         To_Expression (Next_Pos));
                   else
@@ -1451,7 +1462,7 @@ package body Leander.Parser.Expressions is
                        (Stmt.Location,
                         Application
                           (Stmt.Location,
-                           Variable (Stmt.Location, ">>="),
+                           Variable (Stmt.Location, Prelude_Key (">>=")),
                            Stmt.Value),
                         Syntax.Expressions.Lambda
                           (Stmt.Location,
@@ -1486,7 +1497,7 @@ package body Leander.Parser.Expressions is
                                              (Stmt.Location,
                                               Variable
                                                 (Stmt.Location,
-                                                 ">>="),
+                                                 Prelude_Key (">>=")),
                                               Stmt.Value),
                                            Variable (Stmt.Location, Ok)));
                         begin

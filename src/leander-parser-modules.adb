@@ -1,3 +1,4 @@
+with Leander.Prelude_Names;
 with Leander.Core;
 with Leander.Core.Type_Synonyms;
 with Leander.Core.Types;
@@ -471,7 +472,10 @@ package body Leander.Parser.Modules is
                   (if Name = "Prelude"
                    then Leander.Environment.Prelude.Create
                    else Leander.Environment.New_Environment (Name));
+      Enclosing  : constant String := Leander.Prelude_Names.Compiling;
+      --  The module whose parse this one's is nested in, if any.
    begin
+      Leander.Prelude_Names.Set_Compiling (Name);
       Context.New_Environment (Env);
 
       --  A scope table per module, so that one module's aliases are not
@@ -533,7 +537,12 @@ package body Leander.Parser.Modules is
          Apply_Exports (Context, Env, Exports, Export_Loc);
       end if;
 
+      Leander.Prelude_Names.Set_Compiling (Enclosing);
       return Env;
+   exception
+      when others =>
+         Leander.Prelude_Names.Set_Compiling (Enclosing);
+         raise;
    end Parse_Module;
 
    -----------------------

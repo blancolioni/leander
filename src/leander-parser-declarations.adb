@@ -1,5 +1,6 @@
 with Ada.Containers.Vectors;
 
+with Leander.Prelude_Names;
 with Leander.Core.Binding_Groups;
 with Leander.Core.Kinds;
 with Leander.Core.Predicates;
@@ -148,7 +149,7 @@ package body Leander.Parser.Declarations is
                         Leander.Syntax.Expressions.Application
                           (Loc,
                            Leander.Syntax.Expressions.Variable
-                             (Loc, "error"),
+                             (Loc, Leander.Prelude_Names.Key ("error")),
                            Leander.Syntax.Expressions.String_Literal
                              (Loc, "No match in record selector " & Label)));
                   end if;

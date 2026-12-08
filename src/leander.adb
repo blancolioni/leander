@@ -249,6 +249,29 @@ package body Leander is
       return H.Receive_Value (1);
    end Evaluate;
 
+   function Run_Action
+     (This      : Handle'Class;
+      Statement : String)
+      return String;
+   --  Statement, an IO action, run: the Prelude's runIO applied to it,
+   --  whatever the module has in scope (#222).
+
+   ----------------
+   -- Run_Action --
+   ----------------
+
+   function Run_Action
+     (This      : Handle'Class;
+      Statement : String)
+      return String
+   is
+      Reports : Collection (This.H);
+      pragma Unreferenced (Reports);
+   begin
+      This.H.Evaluate (Statement, Run_IO => True);
+      return This.H.Pop;
+   end Run_Action;
+
    -------------
    -- Execute --
    -------------
@@ -258,8 +281,7 @@ package body Leander is
       Statement : String)
    is
       --  The action's result isn't wanted, but it must come off the stack.
-      Result : constant String :=
-                 This.Evaluate ("runIO (" & Statement & ")");
+      Result : constant String := Run_Action (This, Statement);
       pragma Unreferenced (Result);
    begin
       null;
@@ -539,6 +561,14 @@ package body Leander is
      (This      : Handle'Class;
       Statement : String)
       return Outcome
-   is (This.Try_Evaluate ("runIO (" & Statement & ")"));
+   is
+   begin
+      return (Succeeded => True,
+              Value     => Ada.Strings.Unbounded.To_Unbounded_String
+                             (Run_Action (This, Statement)));
+   exception
+      when E : others =>
+         return Failure_Of (This, E);
+   end Try_Execute;
 
 end Leander;

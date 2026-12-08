@@ -351,15 +351,20 @@ module gets, and the module's declarations are still parsed after every
 import. Built-in syntax (`:`, `[]`, `()`, tuples) is in scope whatever
 the Prelude import says.
 
+**Generated code names the Prelude.** Syntax the parser expands (`do`,
+list comprehensions, enumerations, `if`, guards, `deriving`) and the
+driver's `runIO main` refer to the Prelude's names by their canonical
+key, `Prelude.>>=`, `Prelude.concatMap`, `Prelude.True` and so on, which
+every importer holds whatever its Prelude import says (#222). So a module
+that declares its own `>>=`, or imports the Prelude only qualified, still
+gets the Prelude's `>>=` in a `do`. Haskell 2010 asks for this.
+`Leander.Prelude_Names.Key` makes the key; it is the bare name while the
+Prelude itself is compiled, since the Prelude's own names are not yet
+prefixed then. The module being compiled is recorded by `Parse_Module`
+and by the handle's `Compile` and `Infer_Type`.
+
 ## Known limits
 
-- Syntax the parser expands — `do`, list comprehensions, enumerations,
-  `if`, `deriving` — refers to Prelude names bare (`>>=`, `concatMap`,
-  `enumFromTo`, `True`, `==`), and so does the driver's `runIO main`.
-  In a module that declares its own `>>=`, those reach that one; in a
-  module whose Prelude import leaves them out (`import Prelude ()`,
-  `import qualified Prelude as P`), they are unbound. Haskell 2010 says
-  they mean the Prelude's, whatever is in scope (#222).
 - Two types, classes or instances with the same name in two modules are
   still one (#219), and a bare name two imports bring in is not
   reported as ambiguous (#218).
@@ -398,4 +403,5 @@ the Prelude import says.
 | `leander-environment.adb` | `Import` (canonical and bare keys, visibility, export filtering), `Is_Exported`, `Declares`, `Local_Name` |
 | `leander-core-type_env.ads/adb` | `Iterate` and `Builder.Insert`, used to lay a restricted import down as a single link |
 | `leander-handles.adb` | The image's export set and the `__leander_meta__` payload carrying export state |
+| `leander-prelude_names.ads/adb` | The key generated code uses for a Prelude name, and the module being compiled |
 | `leander-errors.ads/adb` | Whether anything has been reported, for tests that assert a module is rejected |

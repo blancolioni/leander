@@ -7,6 +7,7 @@ with Leander.Core.Types;
 
 with Leander.Errors;
 with Leander.Names;
+with Leander.Prelude_Names;
 
 with Leander.Syntax.Bindings;
 with Leander.Syntax.Expressions;
@@ -42,12 +43,26 @@ package body Leander.Syntax.Deriving is
       return Expression
    is (Leander.Syntax.Expressions.Application (Loc, F, X));
 
+   function Prelude_Var
+     (Loc  : Leander.Source.Source_Location;
+      Name : String)
+      return Expression
+   is (Var_Expr (Loc, Leander.Prelude_Names.Key (Name)));
+   --  The Prelude's Name, whatever the module declares or imports (#222).
+
+   function Prelude_Con
+     (Loc  : Leander.Source.Source_Location;
+      Name : String)
+      return Expression
+   is (Con_Expr (Loc, Leander.Prelude_Names.Key (Name)));
+
    function Op
      (Loc  : Leander.Source.Source_Location;
       Name : String;
       L, R : Expression)
       return Expression
-   is (App (Loc, App (Loc, Var_Expr (Loc, Name), L), R));
+   is (App (Loc, App (Loc, Prelude_Var (Loc, Name), L), R));
+   --  The Prelude's operator or function Name applied to L and R.
 
    function Int_Expr
      (Loc   : Leander.Source.Source_Location;
@@ -74,6 +89,13 @@ package body Leander.Syntax.Deriving is
       Args : Pattern_Array)
       return Pattern
    is (Leander.Syntax.Patterns.Constructor (Loc, Name, Args));
+
+   function Prelude_Pat
+     (Loc  : Leander.Source.Source_Location;
+      Name : String;
+      Args : Pattern_Array)
+      return Pattern
+   is (Pat_Con (Loc, Leander.Prelude_Names.Key (Name), Args));
 
    function Pat_Int
      (Loc   : Leander.Source.Source_Location;
@@ -206,9 +228,9 @@ package body Leander.Syntax.Deriving is
 
                begin
                   if I /= J then
-                     Body_E := Con_Expr (Loc, "False");
+                     Body_E := Prelude_Con (Loc, "False");
                   elsif L_Names'Length = 0 then
-                     Body_E := Con_Expr (Loc, "True");
+                     Body_E := Prelude_Con (Loc, "True");
                   else
                      Body_E := Field_Equal (L_Names'Last);
                      for K in reverse 1 .. L_Names'Last - 1 loop
@@ -245,7 +267,7 @@ package body Leander.Syntax.Deriving is
            (Loc,
             Leander.Syntax.Bindings.Create_Binding_LHS
               ("/=", [Pat_Var (Loc, X_Name), Pat_Var (Loc, Y_Name)]),
-            App (Loc, Var_Expr (Loc, "not"),
+            App (Loc, Prelude_Var (Loc, "not"),
                  Op (Loc, "==",
                      Var_Expr (Loc, X_Name), Var_Expr (Loc, Y_Name))));
       end;
@@ -292,16 +314,21 @@ package body Leander.Syntax.Deriving is
 
                begin
                   if I < J then
-                     Body_E := Con_Expr (Loc, "LT");
+                     Body_E := Prelude_Con (Loc, "LT");
                   elsif I > J then
-                     Body_E := Con_Expr (Loc, "GT");
+                     Body_E := Prelude_Con (Loc, "GT");
                   elsif L_Names'Length = 0 then
-                     Body_E := Con_Expr (Loc, "EQ");
+                     Body_E := Prelude_Con (Loc, "EQ");
                   else
                      Body_E := Field_Compare (L_Names'Last);
                      for K in reverse 1 .. L_Names'Last - 1 loop
+                        --  Then_Cmp is the instance's own, not the
+                        --  Prelude's, so not Op.
                         Body_E :=
-                          Op (Loc, Then_Cmp, Field_Compare (K), Body_E);
+                          App (Loc,
+                               App (Loc, Var_Expr (Loc, Then_Cmp),
+                                    Field_Compare (K)),
+                               Body_E);
                      end loop;
                   end if;
 
@@ -321,7 +348,7 @@ package body Leander.Syntax.Deriving is
                begin
                   Inner_Bs.Add_Binding
                     (Loc, Then_Cmp,
-                     [Pat_Con (Loc, "EQ", []), Pat_Var (Loc, O_Name)],
+                     [Prelude_Pat (Loc, "EQ", []), Pat_Var (Loc, O_Name)],
                      Var_Expr (Loc, O_Name));
                   Inner_Bs.Add_Binding
                     (Loc, Then_Cmp,
@@ -382,7 +409,7 @@ package body Leander.Syntax.Deriving is
             Body_E  : Expression;
 
             function Show_String (Text : String) return Expression
-            is (App (Loc, Var_Expr (Loc, "showString"),
+            is (App (Loc, Prelude_Var (Loc, "showString"),
                      String_Expr (Loc, Text)));
 
          begin
@@ -417,7 +444,7 @@ package body Leander.Syntax.Deriving is
                         Op (Loc, "showsPrec", Int_Expr (Loc, 11),
                             Var_Expr (Loc, Image (X_Names (K)))),
                         Op (Loc, ".",
-                            App (Loc, Var_Expr (Loc, "showString"),
+                            App (Loc, Prelude_Var (Loc, "showString"),
                                  String_Expr (Loc, " ")),
                             Body_E));
                end loop;
@@ -425,7 +452,7 @@ package body Leander.Syntax.Deriving is
                  Op (Loc, "showParen",
                      Op (Loc, ">", Var_Expr (Loc, D_Name), Int_Expr (Loc, 10)),
                      Op (Loc, ".",
-                         App (Loc, Var_Expr (Loc, "showString"),
+                         App (Loc, Prelude_Var (Loc, "showString"),
                               String_Expr (Loc, Name & " ")),
                          Body_E));
             end if;
@@ -479,7 +506,7 @@ package body Leander.Syntax.Deriving is
 
       Bindings.Add_Binding
         (Loc, "toEnum", [Leander.Syntax.Patterns.Wildcard (Loc)],
-         App (Loc, Var_Expr (Loc, "error"),
+         App (Loc, Prelude_Var (Loc, "error"),
               String_Expr
                 (Loc,
                  "toEnum: no " & Leander.Core.To_String (DT.Id)
@@ -507,10 +534,10 @@ package body Leander.Syntax.Deriving is
                       Leander.Syntax.Bindings.Empty;
       begin
          Inner_Bs.Add_Binding
-           (Loc, Limit, [Pat_Con (Loc, "True", [])],
+           (Loc, Limit, [Prelude_Pat (Loc, "True", [])],
             Con_Expr (Loc, Con_Name (DT, Count)));
          Inner_Bs.Add_Binding
-           (Loc, Limit, [Pat_Con (Loc, "False", [])],
+           (Loc, Limit, [Prelude_Pat (Loc, "False", [])],
             Con_Expr (Loc, Con_Name (DT, 1)));
          Bindings.Add_Binding
            (Loc, "enumFromThen",
@@ -522,9 +549,9 @@ package body Leander.Syntax.Deriving is
                         Var_Expr (Loc, X_Name), Var_Expr (Loc, Y_Name)),
                     App (Loc, Var_Expr (Loc, Limit),
                          Op (Loc, ">=",
-                             App (Loc, Var_Expr (Loc, "fromEnum"),
+                             App (Loc, Prelude_Var (Loc, "fromEnum"),
                                   Var_Expr (Loc, Y_Name)),
-                             App (Loc, Var_Expr (Loc, "fromEnum"),
+                             App (Loc, Prelude_Var (Loc, "fromEnum"),
                                   Var_Expr (Loc, X_Name)))))));
       end;
 
@@ -614,7 +641,7 @@ package body Leander.Syntax.Deriving is
         (Selector : String;
          Name     : String)
          return Expression
-      is (App (Loc, Var_Expr (Loc, Selector), Var_Expr (Loc, Name)));
+      is (App (Loc, Prelude_Var (Loc, Selector), Var_Expr (Loc, Name)));
 
       function Alternative (I : Positive) return Expression;
       --  readParen (d > 10) (\r' -> ...) r for the I'th constructor:
@@ -678,7 +705,7 @@ package body Leander.Syntax.Deriving is
          end loop;
 
          Chain :=
-           App (Loc, Var_Expr (Loc, "return"),
+           App (Loc, Prelude_Var (Loc, "return"),
                 App (Loc, App (Loc, Con_Expr (Loc, "(,)"), Value),
                      Field ("snd", Image (S_Names (Steps)))));
 
@@ -698,7 +725,7 @@ package body Leander.Syntax.Deriving is
                                              Field ("fst", P_Name),
                                              String_Expr
                                                (Loc, Token (Step)))),
-                                 App (Loc, Var_Expr (Loc, "lex"), Input))),
+                                 App (Loc, Prelude_Var (Loc, "lex"), Input))),
                        Image (S_Names (Step)),
                        Chain);
             end;
@@ -733,7 +760,7 @@ package body Leander.Syntax.Deriving is
          Rest := Field ("snd", (if Arity = 0 then P_Name
                                 else Image (Q_Names (Arity))));
          Chain :=
-           App (Loc, Var_Expr (Loc, "return"),
+           App (Loc, Prelude_Var (Loc, "return"),
                 App (Loc, App (Loc, Con_Expr (Loc, "(,)"), Value), Rest));
 
          for K in reverse 1 .. Arity loop
@@ -750,7 +777,7 @@ package body Leander.Syntax.Deriving is
                      Lambda (P_Name,
                              Op (Loc, "==", Field ("fst", P_Name),
                                  String_Expr (Loc, Name))),
-                     App (Loc, Var_Expr (Loc, "lex"),
+                     App (Loc, Prelude_Var (Loc, "lex"),
                           Var_Expr (Loc, Inner_R))),
                  P_Name,
                  Chain);
@@ -759,7 +786,7 @@ package body Leander.Syntax.Deriving is
            (Loc,
             Op (Loc, "readParen",
                 (if Arity = 0
-                 then Con_Expr (Loc, "False")
+                 then Prelude_Con (Loc, "False")
                  else Op (Loc, ">", Var_Expr (Loc, D_Name),
                           Int_Expr (Loc, 10))),
                 Lambda (Inner_R, Chain)),
