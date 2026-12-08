@@ -1,5 +1,7 @@
 with Ada.Strings.Fixed;
 
+with Leander.Core.Types;
+
 package body Leander.Scopes is
 
    ----------------
@@ -132,7 +134,19 @@ package body Leander.Scopes is
                      --  Is_Exported, not Declares: a name the module
                      --  keeps to itself is no more reachable behind a
                      --  qualifier than it is bare.
-                     if Env.Is_Exported (Simple, Exported_Space) then
+                     if Space = Type_Space
+                       and then Env.Name = "Prelude"
+                       and then Leander.Core.Types.Is_Primitive_Name
+                                  (Simple)
+                     then
+                        --  Char, Int and the other types the machine
+                        --  provides are the Prelude's in Haskell 2010,
+                        --  but no module declares them, so none lists
+                        --  them as exports. Behind the Prelude's
+                        --  qualifier each is its own bare name, as it is
+                        --  everywhere else (#224).
+                        Name := To_Unbounded_String (Simple);
+                     elsif Env.Is_Exported (Simple, Exported_Space) then
                         --  The key a re-export arrives under is its
                         --  declaring module's, not this one's (#168).
                         Name :=

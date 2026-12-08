@@ -669,7 +669,8 @@ package body Leander.Tests.Integration is
          & "[0,1,2]" & ASCII.LF
          & "(True,True)" & ASCII.LF
          & "(QpBox 2 QpBlue,[QpRed,QpGreen,QpBlue])" & ASCII.LF
-         & "(QpGreen,True,False)" & ASCII.LF);
+         & "(QpGreen,True,False)" & ASCII.LF
+         & "(3,""abab"")" & ASCII.LF);
 
       --  Partly applied constructors in instance heads, (,) and (->)
       --  among them, and the Prelude's instances written that way (issue
@@ -2930,6 +2931,10 @@ package body Leander.Tests.Integration is
       Test_Module_Fails
         ("module: a qualified operator its module lacks is reported",
          Modules_Root & "bad/BadQualifiedOperator.hs");
+
+      Test_Module_Fails
+        ("module: a built-in type is only the Prelude's to qualify",
+         Modules_Root & "bad/BadQualifiedPrimitive.hs");
 
       Test_Module_Fails
         ("module: a qualified Prelude import brings in nothing bare",
