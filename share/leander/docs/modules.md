@@ -106,10 +106,10 @@ environment, so it is saved and restored around each nested load.
 
 ## What an import brings in
 
-`Environment.Import` always inserts a module's own declarations under
-their canonical names, so a qualifier reaches them whatever the import
-says. It inserts them under their *bare* names as well only when the
-declaration makes them visible:
+`Environment.Import` always inserts a module's own exported declarations
+under their canonical names, so a qualifier reaches them whatever the
+import says. It inserts them under their *bare* names as well only when
+the declaration makes them visible:
 
 | Declaration | Bare names inserted |
 |---|---|
@@ -135,6 +135,19 @@ exception (section 5.3.1): `hiding (Pair)` hides a data constructor
 `Pair` as well, since a hiding list could not name it any other way.
 `Import_Declaration` remembers which names were written in parentheses
 (`Is_Subordinate`), because the parser flattens them into one list.
+
+What the imported module itself imported does not come along (Haskell
+2010, section 5.2; #168). It reaches an importer only when the module
+re-exports it (see "Re-exports" below). Built-in syntax and synthetic
+names, such as instance dictionaries, are the exception: they are in
+scope everywhere, so they always pass. A type or class that arrives
+only inside an imported scheme is still found by the code that needs
+it, through `Reaches` (see the overview).
+
+When an import inserts a bare name for something whose canonical key
+differs, it records that key as the bare name's origin (`Origin`). An
+unqualified `b` brought in from `B` stands for `B.b`, and a re-export of
+`b` passes on that key, not one of its own.
 
 `qualified`, `hiding` and `as` are contextual identifiers, not tokens.
 `Leander.Parser.Lexical`'s `Keywords` string is positional against
@@ -213,6 +226,31 @@ module name or file name: each is an `Ada.Containers.Indefinite_Hashed_*`
 instance with `Ada.Strings.Hash` and `"="` (#143), rather than the
 case-insensitive `WL.String_Maps`.
 
+### Re-exports
+
+An export list can name imported entities, and can name a module
+(Haskell 2010, section 5.2; #162, #168):
+
+- **A name** that is in scope bare and that the module did not declare
+  is re-exported (`Add_Reexport`). `T(..)` of an imported type exports
+  the constructors and labels that are in scope bare; the others are
+  left out.
+- **`module M`**, where `M` is the name or alias of an import, exports
+  every name that `M` exports and that this module holds bare for the
+  same entity: its origin is the key `M` exports it under. A name the
+  import left out, or one a local declaration shadows, is not
+  re-exported. An empty list, `hiding` and `qualified` all show through.
+- **`module M`** where `M` is the module's own name exports its own
+  declarations.
+- **`module M`** where nothing was imported as `M` is reported.
+
+A re-exported name is kept in the export set like any other, together
+with the key the module holds it under. An importer gets it under its
+bare name, as the import allows, and under its origin. So `A.b`, where
+`A` re-exports `b` from `B`, resolves to `B.b` (`Export_Key`), which is
+the key the import put it under. `B.b` cannot be written unless `B` is
+imported too, because the scope table knows no module `B`.
+
 The list is applied *after* the declarations are parsed: `T(..)` cannot
 name its constructors, and an export naming something the module never
 declared cannot be spotted, any earlier. By then the parser sits on
@@ -248,16 +286,18 @@ handle parses with. Any import-carried fixity must go through
 `Expressions.Add_Fixity`, which calls `Warning` and raises outside a lexer
 session.
 
-**Inherited names travel one import further than Haskell would
-re-export.** `Import` applies a module's export list to its own
-declarations only; what that module itself inherited passes through.
-Harmless while every module imports the Prelude for itself.
-
 **The implicit Prelude import is unconditional.** It is a synthesised
 `import Prelude` rather than a special case, but it is not suppressed when
 a module writes its own, so `import Prelude ()` cannot restrict it.
 
 ## Known limits
+
+- The scope table keeps one module per alias, the first imported under
+  it. So with `import B as M` and `import C as M`, both `M.x` and
+  `module M` mean B only.
+- An image's export set records re-exported names, but not the keys they
+  stand for. Only the Prelude is loaded from an image, and it imports
+  nothing, so nothing depends on this yet.
 
 - A module's `.skix` embeds everything reachable from its exports by graph
   reachability, including the Prelude cells it uses. Not a regression, but

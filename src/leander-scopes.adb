@@ -64,6 +64,16 @@ package body Leander.Scopes is
       end loop;
    end Iterate_Deferred_Types;
 
+   ------------------
+   -- Module_Named --
+   ------------------
+
+   function Module_Named
+     (This  : Instance;
+      Alias : String)
+      return Leander.Environment.Reference
+   is (if This.Modules.Contains (Alias) then This.Modules (Alias) else null);
+
    ---------------
    -- New_Scope --
    ---------------
@@ -123,8 +133,11 @@ package body Leander.Scopes is
                      --  keeps to itself is no more reachable behind a
                      --  qualifier than it is bare.
                      if Env.Is_Exported (Simple, Exported_Space) then
+                        --  The key a re-export arrives under is its
+                        --  declaring module's, not this one's (#168).
                         Name :=
-                          To_Unbounded_String (Env.Canonical_Name (Simple));
+                          To_Unbounded_String
+                            (Env.Export_Key (Simple, Exported_Space));
                      else
                         Name := To_Unbounded_String (Written);
                         Message :=

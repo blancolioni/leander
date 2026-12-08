@@ -36,8 +36,25 @@ package body Leander.Syntax.Modules is
       This.Entries.Append
         (Export_Entry'(Name              => To_Unbounded_String (Name),
                        With_Constructors => False,
-                       Constructors      => <>));
+                       Constructors      => <>,
+                       Is_Module         => False));
    end Add_Export;
+
+   -----------------------
+   -- Add_Module_Export --
+   -----------------------
+
+   procedure Add_Module_Export
+     (This        : in out Export_List'Class;
+      Module_Name : String)
+   is
+   begin
+      This.Entries.Append
+        (Export_Entry'(Name              => To_Unbounded_String (Module_Name),
+                       With_Constructors => False,
+                       Constructors      => <>,
+                       Is_Module         => True));
+   end Add_Module_Export;
 
    --------------
    -- Add_Name --
@@ -95,7 +112,8 @@ package body Leander.Syntax.Modules is
       This.Entries.Append
         (Export_Entry'(Name              => To_Unbounded_String (Name),
                        With_Constructors => With_Constructors,
-                       Constructors      => <>));
+                       Constructors      => <>,
+                       Is_Module         => False));
    end Add_Type_Export;
 
    -----------
@@ -146,6 +164,16 @@ package body Leander.Syntax.Modules is
       Index : Positive)
       return Boolean
    is (This.Entries.Element (Index).With_Constructors);
+
+   ----------------------
+   -- Is_Module_Export --
+   ----------------------
+
+   function Is_Module_Export
+     (This  : Export_List'Class;
+      Index : Positive)
+      return Boolean
+   is (This.Entries.Element (Index).Is_Module);
 
    --------------------
    -- Has_Name_List --

@@ -81,6 +81,15 @@ package body Leander.Environment is
 
    type Export_Sets is array (Export_Space) of Name_Sets.Set;
 
+   package String_Maps is
+     new Ada.Containers.Indefinite_Hashed_Maps
+       (Key_Type        => String,
+        Element_Type    => String,
+        Hash            => Ada.Strings.Hash,
+        Equivalent_Keys => "=");
+
+   type Key_Maps is array (Export_Space) of String_Maps.Map;
+
    type Instance is new Abstraction with
       record
          Name                  : Leander.Names.Leander_Name;
@@ -96,7 +105,13 @@ package body Leander.Environment is
          Own                   : Name_Sets.Set;
          Exports               : Export_Sets;
          Exports_All           : Boolean := True;
+         Origins               : Key_Maps;
+         Reexports             : Key_Maps;
       end record;
+      --  Origins maps a bare key an import inserted to the key its
+      --  declaring module's importers hold it under, where they differ.
+      --  Reexports maps each name the export list re-exports to the key
+      --  this module holds it under (#168).
       --  Own holds the names this module declares itself, as opposed to
       --  the ones it inherited through an Import. Only a module's own
       --  names are its to export, and only they are renamed when another
@@ -271,6 +286,30 @@ package body Leander.Environment is
       Space : Export_Space)
       return Boolean;
 
+   overriding procedure Add_Reexport
+     (This  : in out Instance;
+      Name  : String;
+      Key   : String;
+      Space : Export_Space);
+
+   overriding function Holds
+     (This  : Instance;
+      Name  : String;
+      Space : Export_Space)
+      return Boolean;
+
+   overriding function Origin
+     (This  : Instance;
+      Key   : String;
+      Space : Export_Space)
+      return String;
+
+   overriding function Export_Key
+     (This  : Instance;
+      Name  : String;
+      Space : Export_Space)
+      return String;
+
    overriding function Declared_Names
      (This : Instance)
       return Leander.Names.Name_Array;
@@ -442,6 +481,83 @@ package body Leander.Environment is
          return This.Exports (Space).Contains (Name);
       end if;
    end Is_Exported;
+
+   ------------------
+   -- Add_Reexport --
+   ------------------
+
+   overriding procedure Add_Reexport
+     (This  : in out Instance;
+      Name  : String;
+      Key   : String;
+      Space : Export_Space)
+   is
+   begin
+      This.Exports (Space).Include (Name);
+      This.Reexports (Space).Include (Name, Key);
+   end Add_Reexport;
+
+   ----------------
+   -- Export_Key --
+   ----------------
+
+   overriding function Export_Key
+     (This  : Instance;
+      Name  : String;
+      Space : Export_Space)
+      return String
+   is
+   begin
+      if not This.Own.Contains (Name)
+        and then This.Reexports (Space).Contains (Name)
+      then
+         return This.Origin (This.Reexports (Space).Element (Name), Space);
+      else
+         return This.Canonical_Name (Name);
+      end if;
+   end Export_Key;
+
+   -----------
+   -- Holds --
+   -----------
+
+   overriding function Holds
+     (This  : Instance;
+      Name  : String;
+      Space : Export_Space)
+      return Boolean
+   is
+   begin
+      case Space is
+         when Type_Names =>
+            return This.Tycons.Contains (Name)
+              or else This.Classes.Contains (Name);
+         when Value_Names =>
+            return This.Cons.Contains (Name)
+              or else This.Type_Env.Contains
+                        (Leander.Names.To_Leander_Name (Name));
+      end case;
+   end Holds;
+
+   ------------
+   -- Origin --
+   ------------
+
+   overriding function Origin
+     (This  : Instance;
+      Key   : String;
+      Space : Export_Space)
+      return String
+   is
+   begin
+      if This.Own.Contains (Key) then
+         return This.Canonical_Name (Key);
+      elsif This.Origins (Space).Contains (Key) then
+         return This.Origins (Space).Element (Key);
+      else
+         return Key;
+      end if;
+   end Origin;
 
    --------------------
    -- Start_Exports --
@@ -1650,31 +1766,45 @@ package body Leander.Environment is
    is
       E : Instance'Class renames Instance'Class (Env.all);
 
+      Wholesale : constant Boolean :=
+                    Mode = All_Names
+                    and then E.Exports_All
+                    and then E.Imports.Is_Empty;
+      --  E's whole chain is what an importer gets only when every entry in
+      --  it is E's own: whatever E inherited passes on only as a re-export
+      --  (#168).  In practice that is the Prelude, which imports nothing.
+
+      function Passes
+        (Key   : String;
+         Space : Export_Space)
+         return Boolean
+      is (if E.Own.Contains (Key)
+          then E.Is_Exported (Key, Space)
+          else not Is_Prefixable (Key) and then E.Is_Exported (Key, Space));
+      --  Whether E's entry under Key passes to an importer as it stands:
+      --  E's own exports, and built-in syntax and synthetic names, which
+      --  are in scope everywhere.  What E inherited under any other name
+      --  stays with E (Haskell 2010, section 5.2; #168), unless E's export
+      --  list re-exports it, which is taken from E.Reexports below.
+
+      function Canonical (Name : String) return String
+      is (if E.Own.Contains (Name) then E.Canonical_Name (Name) else Name);
+
       function Visible
         (Name  : String;
          Space : Export_Space)
          return Boolean;
-      function Canonical (Name : String) return String
-      is (if E.Own.Contains (Name) then E.Canonical_Name (Name) else Name);
+
+      procedure Note_Origin
+        (Key    : String;
+         Origin : String;
+         Space  : Export_Space);
+      --  Key, a bare name this import is inserting, stands for what
+      --  importers of E's declaring module hold under Origin.
 
       -------------
       -- Visible --
       -------------
-
-      Wholesale : constant Boolean :=
-                    Mode = All_Names and then E.Exports_All;
-
-      function Exported
-        (Name  : String;
-         Space : Export_Space)
-         return Boolean
-      is (not E.Own.Contains (Name) or else E.Is_Exported (Name, Space));
-      --  What the exporting module inherited is left alone: its export
-      --  list speaks about its own declarations, and the copies it
-      --  carries are already under whatever key they should have. That
-      --  they travel one module further than Haskell would re-export is
-      --  a known looseness, harmless while every module imports the
-      --  Prelude for itself.
 
       function Visible
         (Name  : String;
@@ -1683,10 +1813,11 @@ package body Leander.Environment is
       is
          Listed : Boolean := False;
       begin
-         if not E.Own.Contains (Name) then
-            --  What the exporting module itself inherited is already
-            --  under whatever name it should have, and an import list
-            --  never speaks about it.
+         if not E.Own.Contains (Name)
+           and then not E.Reexports (Space).Contains (Name)
+         then
+            --  Built-in syntax and synthetic names: an import list never
+            --  speaks about them.
             return True;
          end if;
 
@@ -1710,20 +1841,49 @@ package body Leander.Environment is
          end case;
       end Visible;
 
-      procedure Add_Tycon (Key : String; DT : Leander.Data_Types.Reference);
-      procedure Add_Con (Key : String; Con : Con_Record);
+      -----------------
+      -- Note_Origin --
+      -----------------
+
+      procedure Note_Origin
+        (Key    : String;
+         Origin : String;
+         Space  : Export_Space)
+      is
+      begin
+         if Origin /= Key and then not This.Origins (Space).Contains (Key)
+         then
+            This.Origins (Space).Insert (Key, Origin);
+         end if;
+      end Note_Origin;
+
+      procedure Add_Tycon
+        (Key    : String;
+         DT     : Leander.Data_Types.Reference;
+         Origin : String);
+      procedure Add_Con
+        (Key    : String;
+         Con    : Con_Record;
+         Origin : String);
       procedure Add_Class
-        (Key : String; C : Leander.Core.Type_Classes.Reference);
+        (Key    : String;
+         C      : Leander.Core.Type_Classes.Reference;
+         Origin : String);
+      --  Insert under Key unless something is there already: the first
+      --  import of a name wins.  Origin is noted only for an insertion.
 
       ---------------
       -- Add_Class --
       ---------------
 
       procedure Add_Class
-        (Key : String; C : Leander.Core.Type_Classes.Reference) is
+        (Key    : String;
+         C      : Leander.Core.Type_Classes.Reference;
+         Origin : String) is
       begin
          if not This.Classes.Contains (Key) then
             This.Classes.Insert (Key, C);
+            Note_Origin (Key, Origin, Type_Names);
          end if;
       end Add_Class;
 
@@ -1731,10 +1891,14 @@ package body Leander.Environment is
       -- Add_Con --
       -------------
 
-      procedure Add_Con (Key : String; Con : Con_Record) is
+      procedure Add_Con
+        (Key    : String;
+         Con    : Con_Record;
+         Origin : String) is
       begin
          if not This.Cons.Contains (Key) then
             This.Cons.Insert (Key, Con);
+            Note_Origin (Key, Origin, Value_Names);
          end if;
       end Add_Con;
 
@@ -1742,10 +1906,14 @@ package body Leander.Environment is
       -- Add_Tycon --
       ---------------
 
-      procedure Add_Tycon (Key : String; DT : Leander.Data_Types.Reference) is
+      procedure Add_Tycon
+        (Key    : String;
+         DT     : Leander.Data_Types.Reference;
+         Origin : String) is
       begin
          if not This.Tycons.Contains (Key) then
             This.Tycons.Insert (Key, DT);
+            Note_Origin (Key, Origin, Type_Names);
          end if;
       end Add_Tycon;
 
@@ -1755,11 +1923,12 @@ package body Leander.Environment is
       for Position in E.Tycons.Iterate loop
          declare
             Bare : constant String := Tycon_Maps.Key (Position);
+            Key  : constant String := Canonical (Bare);
          begin
-            if Exported (Bare, Type_Names) then
-               Add_Tycon (Canonical (Bare), Tycon_Maps.Element (Position));
+            if Passes (Bare, Type_Names) then
+               Add_Tycon (Key, Tycon_Maps.Element (Position), Key);
                if Visible (Bare, Type_Names) then
-                  Add_Tycon (Bare, Tycon_Maps.Element (Position));
+                  Add_Tycon (Bare, Tycon_Maps.Element (Position), Key);
                end if;
             end if;
          end;
@@ -1768,11 +1937,12 @@ package body Leander.Environment is
       for Position in E.Cons.Iterate loop
          declare
             Bare : constant String := Con_Maps.Key (Position);
+            Key  : constant String := Canonical (Bare);
          begin
-            if Exported (Bare, Value_Names) then
-               Add_Con (Canonical (Bare), Con_Maps.Element (Position));
+            if Passes (Bare, Value_Names) then
+               Add_Con (Key, Con_Maps.Element (Position), Key);
                if Visible (Bare, Value_Names) then
-                  Add_Con (Bare, Con_Maps.Element (Position));
+                  Add_Con (Bare, Con_Maps.Element (Position), Key);
                end if;
             end if;
          end;
@@ -1781,14 +1951,52 @@ package body Leander.Environment is
       for Position in E.Classes.Iterate loop
          declare
             Bare : constant String := Type_Class_Maps.Key (Position);
+            Key  : constant String := Canonical (Bare);
          begin
-            if Exported (Bare, Type_Names) then
-               Add_Class (Canonical (Bare), Type_Class_Maps.Element (Position));
+            if Passes (Bare, Type_Names) then
+               Add_Class (Key, Type_Class_Maps.Element (Position), Key);
                if Visible (Bare, Type_Names) then
-                  Add_Class (Bare, Type_Class_Maps.Element (Position));
+                  Add_Class (Bare, Type_Class_Maps.Element (Position), Key);
                end if;
             end if;
          end;
+      end loop;
+
+      --  What E re-exports arrives under the key its declaring module
+      --  gave it, so that the same entity has the same key however it
+      --  was reached, and under its bare name when the import allows.
+      for Space in Export_Space loop
+         for Position in E.Reexports (Space).Iterate loop
+            declare
+               Name   : constant String := String_Maps.Key (Position);
+               Key    : constant String := String_Maps.Element (Position);
+               Origin : constant String := E.Origin (Key, Space);
+               Bare   : constant Boolean := Visible (Name, Space);
+            begin
+               case Space is
+                  when Type_Names =>
+                     if E.Tycons.Contains (Key) then
+                        Add_Tycon (Origin, E.Tycons (Key), Origin);
+                        if Bare then
+                           Add_Tycon (Name, E.Tycons (Key), Origin);
+                        end if;
+                     end if;
+                     if E.Classes.Contains (Key) then
+                        Add_Class (Origin, E.Classes (Key), Origin);
+                        if Bare then
+                           Add_Class (Name, E.Classes (Key), Origin);
+                        end if;
+                     end if;
+                  when Value_Names =>
+                     if E.Cons.Contains (Key) then
+                        Add_Con (Origin, E.Cons (Key), Origin);
+                        if Bare then
+                           Add_Con (Name, E.Cons (Key), Origin);
+                        end if;
+                     end if;
+               end case;
+            end;
+         end loop;
       end loop;
 
       --  The whole chain in one link, when nothing has to be held back.
@@ -1824,7 +2032,7 @@ package body Leander.Environment is
             Bare : constant String := Leander.Names.To_String (Name);
             Key  : constant String := Canonical (Bare);
          begin
-            if not Exported (Bare, Value_Names) then
+            if not Passes (Bare, Value_Names) then
                return;
             end if;
 
@@ -1833,9 +2041,12 @@ package body Leander.Environment is
                Any := True;
             end if;
 
-            if not Wholesale and then Visible (Bare, Value_Names) then
-               Imported.Insert (Bare, Scheme);
-               Any := True;
+            if Visible (Bare, Value_Names) then
+               Note_Origin (Bare, Key, Value_Names);
+               if not Wholesale then
+                  Imported.Insert (Bare, Scheme);
+                  Any := True;
+               end if;
             end if;
          end Take;
 
@@ -1846,6 +2057,27 @@ package body Leander.Environment is
          --  inference saved -- and rebuilding from the declared set alone
          --  silently drops every one of them.
          E.Type_Env.Iterate (Take'Access);
+
+         for Position in E.Reexports (Value_Names).Iterate loop
+            declare
+               Name : constant String := String_Maps.Key (Position);
+               Key  : constant Leander.Names.Leander_Name :=
+                        Leander.Names.To_Leander_Name
+                          (String_Maps.Element (Position));
+               Origin : constant String :=
+                          E.Origin (String_Maps.Element (Position),
+                                    Value_Names);
+            begin
+               if E.Type_Env.Contains (Key) then
+                  Imported.Insert (Origin, E.Type_Env.Element (Key));
+                  if Visible (Name, Value_Names) then
+                     Imported.Insert (Name, E.Type_Env.Element (Key));
+                     Note_Origin (Name, Origin, Value_Names);
+                  end if;
+                  Any := True;
+               end if;
+            end;
+         end loop;
 
          if Any then
             This.Type_Env := This.Type_Env.Compose (Imported);

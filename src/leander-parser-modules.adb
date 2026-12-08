@@ -36,7 +36,8 @@ package body Leander.Parser.Modules is
      (Exports : in out Leander.Syntax.Modules.Export_List);
 
    procedure Apply_Exports
-     (Env      : Leander.Environment.Reference;
+     (Context  : Parse_Context'Class;
+      Env      : Leander.Environment.Reference;
       Exports  : Leander.Syntax.Modules.Export_List;
       Location : Leander.Source.Source_Location);
 
@@ -105,15 +106,81 @@ package body Leander.Parser.Modules is
    -------------------
 
    procedure Apply_Exports
-     (Env      : Leander.Environment.Reference;
+     (Context  : Parse_Context'Class;
+      Env      : Leander.Environment.Reference;
       Exports  : Leander.Syntax.Modules.Export_List;
       Location : Leander.Source.Source_Location)
    is
       use all type Leander.Environment.Export_Space;
+      use type Leander.Environment.Reference;
 
       procedure Export
         (Item  : String;
          Space : Leander.Environment.Export_Space);
+
+      procedure Export_Module (Module_Name : String);
+      --  "module M" (Haskell 2010, section 5.2; #162): every entity in
+      --  scope both as e and as M.e.  For this module's own name, that is
+      --  its own declarations.  For another, it is what an import under
+      --  the name M brought in unqualified: a name exported by that module
+      --  that this one holds bare, and that stands for the same entity.
+
+      function In_Scope
+        (Item  : String;
+         Space : Leander.Environment.Export_Space)
+         return Boolean
+      is (Env.Declares (Item) or else Env.Holds (Item, Space));
+      --  For the parts of "T(..)": those of an imported T that are not in
+      --  scope are not exported (section 5.2).
+
+      -------------------
+      -- Export_Module --
+      -------------------
+
+      procedure Export_Module (Module_Name : String) is
+         Imported : constant Leander.Environment.Reference :=
+                      Context.Scope.Module_Named (Module_Name);
+      begin
+         if Module_Name = Env.Name then
+            for Name of Env.Declared_Names loop
+               for Space in Leander.Environment.Export_Space loop
+                  Env.Add_Export (Leander.Names.To_String (Name), Space);
+               end loop;
+            end loop;
+            return;
+         end if;
+
+         if Imported = null then
+            Report (Location,
+                    "module " & Env.Name & " exports module " & Module_Name
+                    & ", which it does not import");
+            return;
+         end if;
+
+         for Space in Leander.Environment.Export_Space loop
+            declare
+               Names : constant Leander.Names.Name_Array :=
+                         (if Imported.Exports_Everything
+                          then Imported.Declared_Names
+                          else Imported.Export_Names (Space));
+            begin
+               for N of Names loop
+                  declare
+                     Name : constant String := Leander.Names.To_String (N);
+                  begin
+                     if not Env.Declares (Name)
+                       and then Env.Holds (Name, Space)
+                       and then Imported.Is_Exported (Name, Space)
+                       and then Env.Origin (Name, Space)
+                                  = Imported.Export_Key (Name, Space)
+                     then
+                        Env.Add_Reexport (Name, Name, Space);
+                     end if;
+                  end;
+               end loop;
+            end;
+         end loop;
+      end Export_Module;
 
       function Is_Type_Or_Class (Item : String) return Boolean
       is (Env.Exists (Leander.Names.To_Leander_Name (Item),
@@ -134,11 +201,15 @@ package body Leander.Parser.Modules is
            and then (Space = Value_Names or else Is_Type_Or_Class (Item))
          then
             Env.Add_Export (Item, Space);
+         elsif not Env.Declares (Item) and then Env.Holds (Item, Space) then
+            --  Something this module imported, named in its list: a
+            --  re-export (Haskell 2010, section 5.2; #168).
+            Env.Add_Reexport (Item, Item, Space);
          else
             Report (Location,
                     "module " & Env.Name & " exports "
                     & (if Space = Type_Names then "type " else "")
-                    & Item & ", which it does not declare");
+                    & Item & ", which it neither declares nor imports");
          end if;
       end Export;
 
@@ -149,6 +220,11 @@ package body Leander.Parser.Modules is
          declare
             Item : constant String := Exports.Name (I);
          begin
+            if Exports.Is_Module_Export (I) then
+               Export_Module (Item);
+               goto Next_Entry;
+            end if;
+
             --  A capitalised name standing alone is a type or a class: a
             --  constructor can only be named inside its type's
             --  parentheses (Haskell 2010, section 5.2).
@@ -169,12 +245,23 @@ package body Leander.Parser.Modules is
                             Env.Data_Type (Leander.Core.To_Conid (Item));
                   begin
                      for J in 1 .. DT.Constructor_Count loop
-                        Export
-                          (Leander.Core.To_String (DT.Constructor_Name (J)),
-                           Value_Names);
+                        declare
+                           Con : constant String :=
+                                   Leander.Core.To_String
+                                     (DT.Constructor_Name (J));
+                        begin
+                           if In_Scope (Con, Value_Names) then
+                              Export (Con, Value_Names);
+                           end if;
+                        end;
                      end loop;
                      for Label of DT.Labels loop
-                        Export (Leander.Names.To_String (Label), Value_Names);
+                        if In_Scope (Leander.Names.To_String (Label),
+                                     Value_Names)
+                        then
+                           Export (Leander.Names.To_String (Label),
+                                   Value_Names);
+                        end if;
                      end loop;
                   end;
                elsif Env.Exists (Leander.Names.To_Leander_Name (Item),
@@ -183,7 +270,10 @@ package body Leander.Parser.Modules is
                   for M of Env.Get_Class (Leander.Core.To_Conid (Item))
                              .Methods
                   loop
-                     Export (Leander.Core.To_String (M), Value_Names);
+                     if In_Scope (Leander.Core.To_String (M), Value_Names)
+                     then
+                        Export (Leander.Core.To_String (M), Value_Names);
+                     end if;
                   end loop;
                end if;
             else
@@ -192,6 +282,7 @@ package body Leander.Parser.Modules is
                end loop;
             end if;
          end;
+         <<Next_Entry>>
       end loop;
    end Apply_Exports;
 
@@ -434,7 +525,7 @@ package body Leander.Parser.Modules is
       --  "T(..)" cannot name its constructors, and "exports a name this
       --  module never declared" cannot be detected, any earlier.
       if Exports.Is_Present then
-         Apply_Exports (Env, Exports, Export_Loc);
+         Apply_Exports (Context, Env, Exports, Export_Loc);
       end if;
 
       return Env;
@@ -456,14 +547,11 @@ package body Leander.Parser.Modules is
       procedure Parse_Entry is
       begin
          if Tok = Tok_Module then
-            --  A module re-export's meaning depends on other modules'
-            --  export sets, and it interacts with the transitive type and
-            --  class copy in exactly the hardest way. Parse it so that the
-            --  rest of the list still scans, then say no.
+            --  "module M" (#162): what it stands for depends on the
+            --  imports, so it is applied with the rest of the list.
             Scan;
             if At_Name then
-               Error ("module re-exports are not supported: module "
-                      & Scan_Dotted_Name);
+               Exports.Add_Module_Export (Scan_Dotted_Name);
             else
                Error ("expected a module name");
             end if;
