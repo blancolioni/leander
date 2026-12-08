@@ -241,9 +241,12 @@ package body Leander.Parser.Declarations is
 
          Builder.Start_Class (Name, Varid);
 
+         --  "where" and the declarations after it are optional (Haskell
+         --  2010, section 4.3.1): a class can have superclasses and no
+         --  methods. Without one, the next declaration starts here (#189).
          if Tok = Tok_Where then
             Scan;
-         else
+         elsif Tok_Indent > Indent then
             Error ("missing 'where'");
             while Tok_Indent > 1 loop
                Scan;
@@ -987,13 +990,17 @@ package body Leander.Parser.Declarations is
             Instance_Type : constant Leander.Syntax.Types.Reference :=
                               Parser.Types.Parse_Type_Expression (Context);
          begin
-            if Tok /= Tok_Where then
+            --  "where" and the bindings after it are optional (Haskell
+            --  2010, section 4.3.2): an instance can take every method
+            --  from the class's defaults. Without one, the next
+            --  declaration starts here (#189).
+            if Tok = Tok_Where then
+               Scan;
+            elsif Tok_Indent > Indent then
                Error ("missing 'where'");
                Skip_Declaration;
                return;
             end if;
-
-            Scan;
 
             declare
                Bindings    : constant Leander.Syntax.Bindings.Reference :=
