@@ -67,6 +67,14 @@ package Leander.Syntax.Expressions is
       Expr        : Reference)
       return Reference;
 
+   function As_Pattern
+     (Location : Leander.Source.Source_Location;
+      Name     : String;
+      Inner    : Reference)
+      return Reference;
+   --  Name@Inner.  Patterns are parsed as expressions, so an as-pattern is
+   --  one too, but only as a pattern: making it core is an error.
+
    function Head_Variable (This : not null Reference) return String;
    --  The variable at the head of This, a chain of applications or none:
    --  "f" for "f x y" and "<+>" for "a <+> b". Empty when the head is not

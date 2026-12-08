@@ -275,6 +275,21 @@ package body Leander.Parser.Expressions is
       use Leander.Syntax.Expressions;
       Result : Reference := Parse_Plain_Atomic_Expression (Context);
    begin
+      --  var@apat, an as-pattern (Haskell 2010, section 3.17; #186).  '@'
+      --  is reserved, so it can be nothing else.
+      if Tok = Tok_Identifier and then Tok_Text = "@" then
+         declare
+            Name : constant String := Head_Variable (Result);
+         begin
+            if Name = "" or else Arguments (Result)'Length > 0 then
+               Error ("expected a variable before '@'");
+            end if;
+            Scan;
+            return As_Pattern
+              (Result.Location, Name, Parse_Atomic_Expression (Context));
+         end;
+      end if;
+
       --  aexp { fbind, ... }: record construction when aexp is a
       --  constructor, otherwise record update (Haskell 2010, sections
       --  3.15.2 and 3.15.3).  It binds more tightly than application, and

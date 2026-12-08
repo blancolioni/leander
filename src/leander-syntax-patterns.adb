@@ -1,9 +1,17 @@
+with Leander.Syntax.Patterns.As_Patterns;
 with Leander.Syntax.Patterns.Constructors;
 with Leander.Syntax.Patterns.Literals;
 with Leander.Syntax.Patterns.Records;
 with Leander.Syntax.Patterns.Variables;
 
 package body Leander.Syntax.Patterns is
+
+   function As_Pattern
+     (Location : Leander.Source.Source_Location;
+      Name     : String;
+      Inner    : Reference)
+      return Reference
+   is (As_Patterns.As_Pattern (Location, Name, Inner));
 
    function Constructor
      (Location  : Leander.Source.Source_Location;
