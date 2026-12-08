@@ -16,6 +16,8 @@ with Leander.Data_Types;
 with Leander.Data_Types.Serialize;
 with Leander.Environment;
 with Leander.Handles;
+with Leander.Images;
+with Leander.Names;
 with Leander.Parser;
 with Leander.Primitives;
 with Leander.Resources;
@@ -181,14 +183,10 @@ package body Leander.Tests.Images is
             H.Close;
          end;
 
-         declare
-            Hr : constant Skit.Handles.Handle :=
-                   Skit.Handles.New_Handle (Core_Size => 512 * 1024);
-         begin
-            Leander.Primitives.Load_Primitives (Hr);
-            Hr.Bind ("#error", Skit.Combinators.I);
-            Skit.Handles.Images.Read (Hr, NT_Path, On_Data_Type'Access);
-         end;
+         --  Only the annotations are under test. The values import the
+         --  Prelude's, which a bare machine doesn't have (#167).
+         Skit.Handles.Images.Read_Annotations
+           (NT_Path, On_Data_Type'Access);
 
          Test ("newtype.skix: the newtype flag survives the image",
                Saw_Newtype);
@@ -259,16 +257,8 @@ package body Leander.Tests.Images is
             H.Close;
          end;
 
-         declare
-            Hr : constant Skit.Handles.Handle :=
-                   Skit.Handles.New_Handle (Core_Size => 512 * 1024);
-         begin
-            Leander.Primitives.Load_Primitives (Hr);
-            Hr.Bind ("#error", Skit.Combinators.I);
-            Hr.Bind ("#errorChar", Skit.Combinators.I);
-            Hr.Bind ("#errorRaise", Skit.Combinators.I);
-            Skit.Handles.Images.Read (Hr, Rec_Path, On_Data_Type'Access);
-         end;
+         Skit.Handles.Images.Read_Annotations
+           (Rec_Path, On_Data_Type'Access);
 
          Test ("records.skix: field labels survive the image", Labels_Ok);
          Test ("records.skix: a positional constructor has no labels",
@@ -411,7 +401,6 @@ package body Leander.Tests.Images is
       Path   : constant String := "test_hidden.skix";
       Source : constant String :=
                  "./share/leander/tests/integration/modules/Hidden.hs";
-      Hr     : Skit.Handles.Handle;
 
       Recorded_Name   : Boolean := False;
       Imports_Prelude : Boolean := False;
@@ -443,7 +432,7 @@ package body Leander.Tests.Images is
          Saw_Meta := True;
 
          --  Decoded by hand: what is under test is the payload itself.
-         if BB.Get_U8 (Bytes, C) = 6 then
+         if BB.Get_U8 (Bytes, C) = Leander.Images.Version then
             --  The source's content record (#167): its full name, then its
             --  size and the digest of its contents; then the hash of it
             --  and its imports, and the import declarations.
@@ -526,15 +515,9 @@ package body Leander.Tests.Images is
          H.Close;
       end;
 
-      Hr := Skit.Handles.New_Handle (Core_Size => 512 * 1024);
-      --  The module's code reaches Prelude arithmetic, so the machine
-      --  primitives have to be in place before the image's imports can
-      --  resolve. "#error" is bound specially by Handles.Create rather
-      --  than by Load_Primitives; a dummy satisfies the import, since
-      --  nothing here evaluates.
-      Leander.Primitives.Load_Primitives (Hr);
-      Hr.Bind ("#error", Skit.Combinators.I);
-      Skit.Handles.Images.Read (Hr, Path, On_Annotation'Access);
+      --  Only the annotations are under test. The values import the
+      --  Prelude's, which a bare machine doesn't have (#167).
+      Skit.Handles.Images.Read_Annotations (Path, On_Annotation'Access);
 
       Test ("skix: a module's meta payload is present", Saw_Meta);
       Test ("skix: the payload names the module's source", Recorded_Name);
@@ -699,6 +682,44 @@ package body Leander.Tests.Images is
       function From_Image (Name : String) return Boolean
       is (Leander.Parser.Image_Of_Module (Name) /= "");
 
+      function Imports_From
+        (Image  : String;
+         Module : String)
+         return Boolean;
+      --  Whether the image at Image imports one of Module's values.
+
+      function Imports_Generated (Image : String) return Boolean
+      is (for some Name of Skit.Handles.Images.Import_Names (Image) =>
+            Leander.Names.Is_Generated
+              (Ada.Strings.Unbounded.To_String (Name)));
+      --  Whether the image at Image imports a name this process made up,
+      --  which another process would make up differently.
+
+      ------------------
+      -- Imports_From --
+      ------------------
+
+      function Imports_From
+        (Image  : String;
+         Module : String)
+         return Boolean
+      is
+         Prefix : constant String := Module & ".";
+      begin
+         for Name of Skit.Handles.Images.Import_Names (Image) loop
+            declare
+               N : constant String := Ada.Strings.Unbounded.To_String (Name);
+            begin
+               if N'Length > Prefix'Length
+                 and then N (N'First .. N'First + Prefix'Length - 1) = Prefix
+               then
+                  return True;
+               end if;
+            end;
+         end loop;
+         return False;
+      end Imports_From;
+
       procedure Forget;
       --  Forget the loaded modules, so that the next load loads them.
 
@@ -764,6 +785,23 @@ package body Leander.Tests.Images is
          H.Dump_Module (Dir & "/ImgUse.skix", Use_Path, "ImgUse");
          H.Close;
       end;
+
+      --  Other modules' values are imported by name, not copied (#167).
+      Test ("module image: imports the Prelude's values",
+            Imports_From (Dir & "/ImgBase.skix", "Prelude"));
+      Test ("module image: imports what it uses of its import",
+            Imports_From (Dir & "/ImgUse.skix", "ImgBase"));
+      Test ("module image: none of its own",
+            not Imports_From (Dir & "/ImgUse.skix", "ImgUse"));
+      Test ("module image: no generated name",
+            not Imports_Generated (Dir & "/ImgBase.skix")
+            and then not Imports_Generated (Dir & "/ImgUse.skix"));
+      Test ("module image: a generated name is one",
+            Leander.Names.Is_Generated ("Prelude._1386")
+            and then Leander.Names.Is_Generated ("$group_12")
+            and then not Leander.Names.Is_Generated ("Prelude..")
+            and then not Leander.Names.Is_Generated ("<Eq Int>")
+            and then not Leander.Names.Is_Generated ("Prelude.map"));
       Forget;
 
       declare

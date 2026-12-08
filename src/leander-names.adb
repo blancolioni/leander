@@ -73,6 +73,33 @@ package body Leander.Names is
       return Result (1 .. Last);
    end Intersection;
 
+   ------------------
+   -- Is_Generated --
+   ------------------
+
+   function Is_Generated (Name : String) return Boolean is
+      Group : constant String := "$group";
+      First : Positive := Name'First;
+   begin
+      for I in reverse Name'Range loop
+         if Name (I) = '.' then
+            First := I + 1;
+            exit;
+         end if;
+      end loop;
+
+      if Name'Last - First + 1 > Group'Length
+        and then Name (First .. First + Group'Length - 1) = Group
+      then
+         First := First + Group'Length;
+      end if;
+
+      return Name'Last > First
+        and then Name (First) = '_'
+        and then (for all Ch of Name (First + 1 .. Name'Last) =>
+                    Ch in '0' .. '9');
+   end Is_Generated;
+
    --------------
    -- New_Name --
    --------------

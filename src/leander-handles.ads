@@ -204,6 +204,13 @@ private
         Hash            => Ada.Strings.Hash,
         Equivalent_Keys => "=",
         "="             => Leander.Environment."=");
+
+   package Name_Owner_Maps is
+     new Ada.Containers.Indefinite_Hashed_Maps
+       (Key_Type        => String,
+        Element_Type    => String,
+        Hash            => Ada.Strings.Hash,
+        Equivalent_Keys => "=");
    type User_Data_Reference is access all Leander.User_Data_Interface'Class;
 
    type Foreign_Value (Class : Foreign_Type_Class := Unit_Type) is
@@ -242,6 +249,9 @@ private
          Images      : Image_Maps.Map;
          --  The images whose values the machine holds, and the module
          --  each was read for (Read_Images).
+         Image_Names : Name_Owner_Maps.Map;
+         --  Each name those images bound, and the module whose image bound
+         --  it: what an image written here can import (Dump_Module).
       end record;
 
    function Echo

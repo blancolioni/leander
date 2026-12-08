@@ -12,6 +12,12 @@ package Leander.Names is
 
    function New_Name return Leander_Name;
 
+   function Is_Generated (Name : String) return Boolean;
+   --  Whether Name, or its last component after a module prefix, is one
+   --  New_Name made, alone or in a recursive group's "$group" name. Such a
+   --  name depends on the order things were compiled in, so it means
+   --  nothing to another process (#167).
+
    function Intersection (Left, Right : Name_Array) return Name_Array;
 
 private
