@@ -40,6 +40,8 @@ private package Leander.Parser.Lexical is
 
    function Next_Tok (Ahead : Positive := 1) return Token;
    function Tok_Text (Ahead : Natural) return String;
+   function Tok_Line (Ahead : Natural) return Natural;
+   function Tok_Column (Ahead : Natural) return Natural;
 
    procedure Scan;
 

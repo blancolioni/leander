@@ -58,6 +58,24 @@ package body Leander.Parser.Expressions is
    --  (:) is built-in syntax and cannot be given a fixity declaration,
    --  but the Report fixes it as infixr 5.
 
+   function At_Infix_Operator return Boolean
+   is (At_Operator or else At_Qualified_Operator);
+
+   function Scan_Infix_Operator
+     (Context : Parse_Context'Class)
+      return String
+     with Pre => At_Infix_Operator;
+   --  Scan the operator at the current token: as written when it is
+   --  unqualified, and resolved to its key when it is qualified, which is
+   --  reported if it names nothing (#165).
+
+   function Operator_Expression
+     (Location : Source.Source_Location;
+      Name     : String)
+      return Leander.Syntax.Expressions.Reference;
+   --  The operator Name, as Scan_Infix_Operator gave it: a constructor
+   --  when the operator itself is one, whatever qualifies it.
+
    function At_Atomic_Expression return Boolean;
 
    function Parse_Infix_Expression
@@ -256,37 +274,14 @@ package body Leander.Parser.Expressions is
       use type Leander.Scopes.Reference;
       Env : constant Leander.Environment.Reference := Context.Environment;
 
-      function Unqualified return String;
-      --  Operator without its qualifier: what follows the dot after the
-      --  last module name component.
-
-      -----------------
-      -- Unqualified --
-      -----------------
-
-      function Unqualified return String is
-         Start : Positive := Operator'First;
-      begin
-         while Start <= Operator'Last
-           and then Operator (Start) in 'A' .. 'Z'
-         loop
-            for I in Start .. Operator'Last loop
-               if Operator (I) = '.' then
-                  Start := I + 1;
-                  exit;
-               elsif I = Operator'Last then
-                  return Operator;
-               end if;
-            end loop;
-         end loop;
-         return Operator (Start .. Operator'Last);
-      end Unqualified;
 
    begin
       if Env = null then
          return Operator;
       elsif Leander.Scopes.Is_Qualified (Operator) then
-         if Context.Scope = null then
+         --  A qualified operator in an expression has been resolved to
+         --  its key already, which is what the table holds.
+         if Context.Scope = null or else Fixities.Contains (Operator) then
             return Operator;
          end if;
 
@@ -297,7 +292,7 @@ package body Leander.Parser.Expressions is
          begin
             Context.Scope.Resolve
               (Operator,
-               (if Is_Constructor (Unqualified)
+               (if Is_Constructor (Operator_Part (Operator))
                 then Leander.Scopes.Constructor_Space
                 else Leander.Scopes.Value_Space),
                Name, Message);
@@ -317,13 +312,53 @@ package body Leander.Parser.Expressions is
       end;
    end Fixity_Key;
 
+   -------------------------
+   -- Operator_Expression --
+   -------------------------
+
+   function Operator_Expression
+     (Location : Source.Source_Location;
+      Name     : String)
+      return Leander.Syntax.Expressions.Reference
+   is (if Is_Constructor (Operator_Part (Name))
+       then Leander.Syntax.Expressions.Constructor (Location, Name)
+       else Leander.Syntax.Expressions.Variable (Location, Name));
+
+   -------------------------
+   -- Scan_Infix_Operator --
+   -------------------------
+
+   function Scan_Infix_Operator
+     (Context : Parse_Context'Class)
+      return String
+   is
+   begin
+      if At_Operator then
+         return Scan_Identifier;
+      end if;
+
+      declare
+         Loc     : constant Source.Source_Location :=
+                     Current_Source_Location;
+         Written : constant String := Scan_Qualified_Operator;
+      begin
+         return Context.Resolve
+           (Written,
+            (if Is_Constructor (Operator_Part (Written))
+             then Leander.Scopes.Constructor_Space
+             else Leander.Scopes.Value_Space),
+            Loc);
+      end;
+   end Scan_Infix_Operator;
+
    --------------------------
    -- At_Atomic_Expression --
    --------------------------
 
    function At_Atomic_Expression return Boolean is
    begin
-      return At_Name
+      --  "M.+" starts with a name, but is an operator.
+      return (At_Name and then not At_Qualified_Operator)
         or else  Tok <= [Tok_Integer_Literal,
                          Tok_Character_Literal, Tok_Float_Literal,
                          Tok_String_Literal,
@@ -860,13 +895,21 @@ package body Leander.Parser.Expressions is
             end;
          end if;
 
-         if At_Operator then
+         if At_Infix_Operator then
             declare
-               Name : constant String := Scan_Identifier;
+               Qualified : constant Boolean := not At_Operator;
+               Name      : constant String := Scan_Infix_Operator (Context);
+
+               function Op return Reference
+               is (if Qualified then Operator_Expression (Loc, Name)
+                   else Variable (Loc, Name));
+               --  A qualified operator is a constructor when the operator
+               --  itself is one.
+
             begin
                if Tok = Tok_Right_Paren then
                   Scan;
-                  return Variable (Loc, Name);
+                  return Op;
                elsif At_Expression then
                   declare
                      E : constant Reference := Parse_Expression (Context);
@@ -882,9 +925,8 @@ package body Leander.Parser.Expressions is
                               Syntax.Expressions.Application
                                 (Loc,
                                  Syntax.Expressions.Application
-                                   (Loc,
-                                    Syntax.Expressions.Variable (Loc, Name),
-                                    Syntax.Expressions.Variable (Loc, X)),
+                                   (Loc, Op, Syntax.Expressions.Variable
+                                                (Loc, X)),
                                  E));
                         end;
                      else
@@ -894,7 +936,7 @@ package body Leander.Parser.Expressions is
                   end;
                else
                   Error ("syntax error in operator section");
-                  return Variable (Loc, Name);
+                  return Op;
                end if;
             end;
          end if;
@@ -912,11 +954,7 @@ package body Leander.Parser.Expressions is
                            Ada.Strings.Unbounded.To_String (Section);
                begin
                   return Application
-                    (Loc,
-                     (if Is_Constructor (Name)
-                      then Constructor (Loc, Name)
-                      else Variable (Loc, Name)),
-                     First);
+                    (Loc, Operator_Expression (Loc, Name), First);
                end;
             elsif Tok = Tok_Right_Paren then
                Scan;
@@ -1147,9 +1185,7 @@ package body Leander.Parser.Expressions is
          Right    : constant Reference := Pop_Value;
          Left     : constant Reference := Pop_Value;
          Operator : constant Reference :=
-                      (if Is_Constructor (Op_Name)
-                       then Constructor (Left.Location, Op_Name)
-                       else Variable (Left.Location, Op_Name));
+                      Operator_Expression (Left.Location, Op_Name);
       begin
          Operator_Stack.Delete_Last;
          Push_Value (Application
@@ -1224,9 +1260,9 @@ package body Leander.Parser.Expressions is
 
       Push_Value (Parse_Left_Expression (Context));
 
-      while At_Operator loop
+      while At_Infix_Operator loop
          declare
-            Name     : constant String := Scan_Identifier;
+            Name     : constant String := Scan_Infix_Operator (Context);
          begin
             Push_Operator (Name);
 

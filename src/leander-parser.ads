@@ -150,6 +150,22 @@ private
    function At_Name return Boolean;
    function At_Operator return Boolean;
 
+   function At_Qualified_Operator return Boolean;
+   --  Whether the tokens from the current one are a qualified operator
+   --  (Haskell 2010, section 2.4; #165): a module name followed, with no
+   --  space, by an operator, as in "M.+" or "Data.Map.!", or a qualified
+   --  name in backticks, as in "`M.f`". At_Operator is false there: the
+   --  lexer splits "M.+" into "M" and ".+".
+
+   function Scan_Qualified_Operator return String
+     with Pre => At_Qualified_Operator;
+   --  Scan the operator At_Qualified_Operator found, and return it as
+   --  written, without backticks: "M.+", "M.f".
+
+   function Operator_Part (Name : String) return String;
+   --  Name without its module qualifier, if it has one: "+" for "M.+",
+   --  "f" for "M.f", and Name itself for "+" or ":+".
+
    function At_Constructor_Name return Boolean
    is (At_Name and then At_Constructor);
 

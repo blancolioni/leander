@@ -12,8 +12,7 @@ module Data.Map
 --
 --    import qualified Data.Map as M
 --
---  and since a qualified operator can't be written infix yet (#165), it
---  writes (M.!) m k rather than m M.! k.
+--  and writes m M.! k.
 
 import Prelude hiding (lookup, map, filter, foldr, null)
 

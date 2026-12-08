@@ -212,6 +212,89 @@ package body Leander.Parser is
       end if;
    end At_Name;
 
+   ---------------------------
+   -- At_Qualified_Operator --
+   ---------------------------
+
+   function Qualified_Operator_Length return Natural;
+   --  How many tokens from the current one make up a qualified operator,
+   --  backticks included, or 0 if they make up none.
+
+   function At_Qualified_Operator return Boolean
+   is (Qualified_Operator_Length > 0);
+
+   -------------------------------
+   -- Qualified_Operator_Length --
+   -------------------------------
+
+   function Qualified_Operator_Length return Natural is
+      Ticked : constant Boolean := Tok = Tok_Back_Tick;
+      I      : Natural := (if Ticked then 1 else 0);
+
+      function Text (Ahead : Natural) return String
+      is (Tok_Text (Ahead => Ahead));
+
+      function Adjacent (Ahead : Natural) return Boolean
+      is (Next_Tok (Ahead) = Tok_Identifier
+          and then Tok_Line (Ahead) = Tok_Line (Ahead - 1)
+          and then Tok_Column (Ahead)
+                     = Tok_Column (Ahead - 1) + Text (Ahead - 1)'Length);
+      --  Whether the identifier Ahead places on follows the token before
+      --  it with no space between them.
+
+      function Is_Module_Component (Ahead : Natural) return Boolean
+      is ((if Ahead = 0 then Tok else Next_Tok (Ahead)) = Tok_Identifier
+          and then Text (Ahead) /= ""
+          and then Text (Ahead) (Text (Ahead)'First) in 'A' .. 'Z');
+
+   begin
+      if not Is_Module_Component (I) then
+         return 0;
+      end if;
+
+      loop
+         --  The token at I is a module name component, and an adjacent
+         --  identifier after it continues the name.
+         exit when not Adjacent (I + 1);
+
+         declare
+            Run : constant String := Text (I + 1);
+         begin
+            if Run = "." then
+               exit when not Adjacent (I + 2);
+               if Is_Module_Component (I + 2) then
+                  I := I + 2;
+               elsif Ticked
+                 and then Is_Alphanumeric_Identifier (Text (I + 2))
+               then
+                  --  `M.f`: a qualified variable in backticks.
+                  return (if Next_Tok (I + 3) = Tok_Back_Tick
+                          then I + 4 else 0);
+               else
+                  return 0;
+               end if;
+            elsif not Ticked
+              and then Run'Length > 1
+              and then Run (Run'First) = '.'
+              and then Run (Run'First + 1) /= '.'
+              and then Is_Symbolic_Identifier (Run)
+            then
+               --  "M.+": the lexer groups the dot with the operator.
+               return I + 2;
+            else
+               return 0;
+            end if;
+         end;
+
+         --  `M.C`: a qualified constructor in backticks.
+         if Ticked and then Next_Tok (I + 1) = Tok_Back_Tick then
+            return I + 2;
+         end if;
+      end loop;
+
+      return 0;
+   end Qualified_Operator_Length;
+
    -----------------
    -- At_Operator --
    -----------------
@@ -271,6 +354,46 @@ package body Leander.Parser is
    begin
       Include_Path_List.Append (Dir);
    end Add_Include_Path;
+
+   -------------------
+   -- Operator_Part --
+   -------------------
+
+   function Operator_Part (Name : String) return String is
+      Start : Positive := Name'First;
+   begin
+      while Start <= Name'Last and then Name (Start) in 'A' .. 'Z' loop
+         for I in Start .. Name'Last loop
+            if Name (I) = '.' then
+               Start := I + 1;
+               exit;
+            elsif I = Name'Last then
+               return Name;
+            end if;
+         end loop;
+      end loop;
+      return Name (Start .. Name'Last);
+   end Operator_Part;
+
+   -----------------------------
+   -- Scan_Qualified_Operator --
+   -----------------------------
+
+   function Scan_Qualified_Operator return String is
+      use Ada.Strings.Unbounded;
+      Length : constant Natural := Qualified_Operator_Length;
+      Result : Unbounded_String;
+   begin
+      for I in 0 .. Length - 1 loop
+         if (if I = 0 then Tok else Next_Tok (I)) /= Tok_Back_Tick then
+            Append (Result, Tok_Text (Ahead => I));
+         end if;
+      end loop;
+      for I in 1 .. Length loop
+         Scan;
+      end loop;
+      return To_String (Result);
+   end Scan_Qualified_Operator;
 
    -------------------------
    -- Last_Name_Component --

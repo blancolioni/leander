@@ -294,6 +294,24 @@ package body Leander.Parser.Lexical is
       return Tok_Text (0);
    end Tok_Text;
 
+   ----------------
+   -- Tok_Column --
+   ----------------
+
+   function Tok_Column (Ahead : Natural) return Natural is
+   begin
+      return (if Is_Open then Token_At (Ahead).Column else 0);
+   end Tok_Column;
+
+   --------------
+   -- Tok_Line --
+   --------------
+
+   function Tok_Line (Ahead : Natural) return Natural is
+   begin
+      return (if Is_Open then Token_At (Ahead).Line else 0);
+   end Tok_Line;
+
    --------------
    -- Tok_Text --
    --------------

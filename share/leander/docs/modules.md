@@ -163,8 +163,7 @@ containers package's that programs use most (#216): `Map` with `Eq`,
 `findWithDefault`, `member`, `size`, `null`, `map`, `filter`, `foldr`,
 `foldrWithKey`, `keys`, `elems`, `union`, `unionWith` and `(!)`. It is a
 weight-balanced tree, as the package's is. Several of its names are the
-Prelude's, so a program imports it qualified, and writes `(M.!) m k`
-until a qualified operator can be written infix (#165).
+Prelude's, so a program imports it qualified, and writes `m M.! k`.
 
 Loading one module partway through another is safe — the lexer keeps its
 token state per open file — but `Parse_Context` has a single mutable
@@ -298,10 +297,16 @@ component. Three details matter:
 
 The lexer splits an identifier when the character group changes, so `M.+`
 arrives as `M` then `.+` — one token holding the dot and the operator
-together. That shape is handled, which is why `(M.+)` works. Qualified
-operators in *infix* position are not supported: `At_Operator` tests the
-current token for a symbolic identifier, and in `a M.+ b` that token is
-`M`.
+together. `At_Operator` tests the current token alone, and in `a M.+ b`
+that token is `M`. So `At_Qualified_Operator` looks ahead for a module
+name followed, with no space, by an operator, as in `M.+` and
+`Data.Map.!`, or for a qualified name in backticks, as in `` `M.div` ``
+(#165). The infix-expression parser and sections take either kind of
+operator. A qualified one is resolved where it is scanned, like any
+qualified name, and keeps the fixity its module gave it: `a M.+ b M.* c`
+groups as the Prelude's `+` and `*` do. Whether it is a constructor is
+decided by the operator after the qualifier (`Operator_Part`), so `M.:+`
+is one.
 
 A qualified type name resolves to a key for the visibility check, but what
 reaches the type expression is the data type's own id. A `TCon` is
@@ -475,9 +480,6 @@ and by the handle's `Compile` and `Infer_Type`.
   leaves that module's interface alone. Now that images import other
   modules' values by name, a hash of the imports' interfaces would do,
   but the hash is still of their sources.
-- A qualified operator can't be written infix (`a M.+ b`), only in a
-  section (`(M.+)`), so a qualified operator's fixity is never asked
-  for (#165).
 - When a module's image is stale and one of its imports fails to
   compile, that import's errors can be reported twice: once while the
   image is checked, and once when the module is compiled.

@@ -93,8 +93,7 @@ stdClasses = filter C.isDigit "a1b2" == "12" && filter C.isAlpha "a1b2" == "ab"
              && filter C.isLower "aBcD" == "ac"
              && filter C.isAlphaNum "a-1" == "a1"
 
---  Data.Map, imported qualified (#216).  A qualified operator can't be
---  written infix yet (#165), so (M.!) is applied.
+--  Data.Map, imported qualified (#216).
 abc :: M.Map Int String
 abc = M.fromList [(3, "c"), (1, "a"), (2, "b")]
 
@@ -111,7 +110,7 @@ stdMapBuild = M.toList abc == [(1, "a"), (2, "b"), (3, "c")]
 stdMapLookup = M.lookup 2 abc == Just "b" && M.lookup 9 abc == Nothing
                && M.member 1 abc && not (M.member 0 abc)
                && M.findWithDefault "?" 9 abc == "?"
-               && (M.!) abc 3 == "c"
+               && abc M.! 3 == "c" && (M.!) abc 1 == "a"
 
 stdMapUpdate =
   M.toList (M.insert 2 "B" abc) == [(1, "a"), (2, "B"), (3, "c")]
