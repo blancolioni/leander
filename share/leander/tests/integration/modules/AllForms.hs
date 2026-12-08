@@ -4,7 +4,7 @@ module AllForms where
 -- its module in whole and unqualified -- which is why this module can
 -- name tally despite hiding area.
 import qualified Shapes as S
-import Data.List (tally)
+import Data.Tally (tally)
 import Shapes hiding (area)
 
 value :: Int

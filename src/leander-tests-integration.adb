@@ -1795,6 +1795,146 @@ package body Leander.Tests.Integration is
         ("module: an as-pattern as an expression is reported",
          Test_Root & "test_58_as_expression.hs");
       Test_Module
+        ("module: Data.Maybe: fromMaybe",
+         Test_Root & "test_59_standard_modules.hs",
+         "stdFromMaybe", "K",
+         Handle);
+      Test_Module
+        ("module: Data.Maybe: fromJust",
+         Test_Root & "test_59_standard_modules.hs",
+         "stdFromJust", "K",
+         Handle);
+      Test_Module
+        ("module: Data.Maybe: isJust and isNothing",
+         Test_Root & "test_59_standard_modules.hs",
+         "stdIsJust", "K",
+         Handle);
+      Test_Module
+        ("module: Data.Maybe: catMaybes",
+         Test_Root & "test_59_standard_modules.hs",
+         "stdCatMaybes", "K",
+         Handle);
+      Test_Module
+        ("module: Data.Maybe: mapMaybe",
+         Test_Root & "test_59_standard_modules.hs",
+         "stdMapMaybe", "K",
+         Handle);
+      Test_Module
+        ("module: Data.Maybe: listToMaybe",
+         Test_Root & "test_59_standard_modules.hs",
+         "stdListToMaybe", "K",
+         Handle);
+      Test_Module
+        ("module: Data.Maybe: maybeToList",
+         Test_Root & "test_59_standard_modules.hs",
+         "stdMaybeToList", "K",
+         Handle);
+      Test_Module
+        ("module: Control.Monad: when and unless",
+         Test_Root & "test_59_standard_modules.hs",
+         "stdWhen", "K",
+         Handle);
+      Test_Module
+        ("module: Control.Monad: forM",
+         Test_Root & "test_59_standard_modules.hs",
+         "stdForM", "K",
+         Handle);
+      Test_Module
+        ("module: Control.Monad: foldM",
+         Test_Root & "test_59_standard_modules.hs",
+         "stdFoldM", "K",
+         Handle);
+      Test_Module
+        ("module: Control.Monad: foldM stops at a failure",
+         Test_Root & "test_59_standard_modules.hs",
+         "stdFoldMFails", "K",
+         Handle);
+      Test_Module
+        ("module: Control.Monad: replicateM",
+         Test_Root & "test_59_standard_modules.hs",
+         "stdReplicateM", "K",
+         Handle);
+      Test_Module
+        ("module: Control.Monad: zipWithM",
+         Test_Root & "test_59_standard_modules.hs",
+         "stdZipWithM", "K",
+         Handle);
+      Test_Module
+        ("module: Control.Monad: liftM",
+         Test_Root & "test_59_standard_modules.hs",
+         "stdLiftM", "K",
+         Handle);
+      Test_Module
+        ("module: Control.Monad: liftM2",
+         Test_Root & "test_59_standard_modules.hs",
+         "stdLiftM2", "K",
+         Handle);
+      Test_Module
+        ("module: Data.List: sort",
+         Test_Root & "test_59_standard_modules.hs",
+         "stdSort", "K",
+         Handle);
+      Test_Module
+        ("module: Data.List: sortBy is stable",
+         Test_Root & "test_59_standard_modules.hs",
+         "stdSortBy", "K",
+         Handle);
+      Test_Module
+        ("module: Data.List: insert",
+         Test_Root & "test_59_standard_modules.hs",
+         "stdInsert", "K",
+         Handle);
+      Test_Module
+        ("module: Data.List: nub",
+         Test_Root & "test_59_standard_modules.hs",
+         "stdNub", "K",
+         Handle);
+      Test_Module
+        ("module: Data.List: delete",
+         Test_Root & "test_59_standard_modules.hs",
+         "stdDelete", "K",
+         Handle);
+      Test_Module
+        ("module: Data.List: list difference",
+         Test_Root & "test_59_standard_modules.hs",
+         "stdDifference", "K",
+         Handle);
+      Test_Module
+        ("module: Data.List: find",
+         Test_Root & "test_59_standard_modules.hs",
+         "stdFind", "K",
+         Handle);
+      Test_Module
+        ("module: Data.List: partition",
+         Test_Root & "test_59_standard_modules.hs",
+         "stdPartition", "K",
+         Handle);
+      Test_Module
+        ("module: Data.List: intercalate",
+         Test_Root & "test_59_standard_modules.hs",
+         "stdIntercalate", "K",
+         Handle);
+      Test_Module
+        ("module: Data.List: isPrefixOf and isSuffixOf",
+         Test_Root & "test_59_standard_modules.hs",
+         "stdPrefix", "K",
+         Handle);
+      Test_Module
+        ("module: Data.Char: toUpper and toLower",
+         Test_Root & "test_59_standard_modules.hs",
+         "stdCase", "K",
+         Handle);
+      Test_Module
+        ("module: Data.Char: ord and chr",
+         Test_Root & "test_59_standard_modules.hs",
+         "stdOrdChr", "K",
+         Handle);
+      Test_Module
+        ("module: Data.Char: character classes",
+         Test_Root & "test_59_standard_modules.hs",
+         "stdClasses", "K",
+         Handle);
+      Test_Module
         ("module: superclass: scSameInt",
          Test_Root & "test_33_superclasses.hs",
          "scSameInt", "K",
@@ -2396,9 +2536,12 @@ package body Leander.Tests.Integration is
       Test_Main
         ("--main: RunTests",
          "./share/leander/tests/RunTests.hs");
+      Test_Main
+        ("--main: the installed library modules in IO",
+         Test_Root & "test_59_standard_modules.hs");
 
       --  Cross-module imports. UseShapes names Shapes, which sits beside
-      --  it; UseData names Data.List, which is Data/List.hs under the same
+      --  it; UseData names Data.Tally, which is Data/Tally.hs under the same
       --  directory. Both exercise a whole module being loaded and imported
       --  partway through the importer's own parse.
 

@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What This Is
 
-Leander is a Haskell compiler written in Ada 2022. It compiles a subset of Haskell to SKI combinators, which are executed by an embedded virtual machine called [skit/](skit/). The standard library lives in [share/leander/modules/Prelude.hs](share/leander/modules/Prelude.hs).
+Leander is a Haskell compiler written in Ada 2022. It compiles a subset of Haskell to SKI combinators, which are executed by an embedded virtual machine called [skit/](skit/). The standard library lives in [share/leander/modules/](share/leander/modules/): the [Prelude](share/leander/modules/Prelude.hs), and `Data.Maybe`, `Data.List`, `Data.Char` and `Control.Monad` beside it.
 
 ## Build & Run
 
