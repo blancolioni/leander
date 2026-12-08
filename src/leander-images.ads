@@ -24,7 +24,7 @@ package Leander.Images is
    --  annotation to travel in. They are namespaced by module, so images
    --  loaded into one machine don't collide.
 
-   Version : constant := 6;
+   Version : constant := 7;
    --  The meta payload's version.
    --  1: a bare version byte, meaning only "this image covers everything".
    --  2: that byte followed by the module's export state.
@@ -36,6 +36,8 @@ package Leander.Images is
    --  6: the source is recorded by contents rather than time, followed by
    --     a hash of it and of everything it imports, the module's import
    --     declarations, and after the export state its re-exports (#167).
+   --  7: as 6, with another module's values imported by name rather than
+   --     copied, so an older reader can't load it.
    --  An image of any other version is ignored, and the source compiled.
 
    Class_Prefix     : constant String := "class:";

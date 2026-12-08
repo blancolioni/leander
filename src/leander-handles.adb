@@ -261,7 +261,8 @@ package body Leander.Handles is
                       Failure     => <>,
                       Echo        => <>,
                       Reported    => <>,
-                      Images      => <>);
+                      Images      => <>,
+                      Image_Names => <>);
    begin
       This.Skit_Handle :=
         Skit.Handles.New_Handle
@@ -354,6 +355,35 @@ package body Leander.Handles is
 
       function Annotation_Of (Export_Name : String)
         return Ada.Streams.Stream_Element_Array;
+
+      function Is_Import (Name : String) return Boolean;
+      --  Whether Name, bound in the machine, is another module's value,
+      --  which the image imports by name rather than copying (#167): one
+      --  that a module this one imports will provide wherever the image is
+      --  read, because it exports it from its own image, or has a binding
+      --  for it to compile. That takes in the synthetic names, such as
+      --  instance dictionaries and class defaults, as well as link names.
+      --  A generated name is numbered by this process, and another may
+      --  number it differently, so it is copied, as is anything else.
+
+      ---------------
+      -- Is_Import --
+      ---------------
+
+      function Is_Import (Name : String) return Boolean is
+      begin
+         if Leander.Names.Is_Generated (Name) then
+            return False;
+         elsif This.Image_Names.Contains (Name) then
+            return This.Image_Names (Name) /= This.Env.Name;
+         end if;
+         for Import of This.Env.Imported loop
+            if Import.Variable_Binding_Exists (Import.Local_Name (Name)) then
+               return True;
+            end if;
+         end loop;
+         return False;
+      end Is_Import;
 
       -------------------
       -- Annotation_Of --
@@ -529,7 +559,7 @@ package body Leander.Handles is
 
       Skit.Handles.Images.Write
         (This.Skit_Handle, Path, Exports (1 .. Count), Module_Name,
-         Annotation_Of'Access);
+         Annotation_Of'Access, Is_Import'Access);
    end Dump_Module;
 
    --------------
@@ -1233,8 +1263,37 @@ package body Leander.Handles is
               and then not (This.Images.Contains (Image)
                             and then This.Images (Image) = Module)
             then
+               --  What the image imports from other modules has to be
+               --  bound first. Those built from images were read above,
+               --  as Module's imports; the rest are compiled here.
+               for Name of Skit.Handles.Images.Import_Names (Image) loop
+                  declare
+                     Import : constant String :=
+                                Ada.Strings.Unbounded.To_String (Name);
+                  begin
+                     if Skit.Is_Undefined
+                          (This.Skit_Handle.Lookup (Import))
+                     then
+                        declare
+                           Value : constant Skit.Object :=
+                                     This.Resolve (Import);
+                        begin
+                           pragma Unreferenced (Value);
+                        end;
+                     end if;
+                  exception
+                     when Program_Error =>
+                        raise Leander.Compile_Error with
+                          Image & " imports " & Import
+                          & ", which nothing defines";
+                  end;
+               end loop;
                Skit.Handles.Images.Read (This.Skit_Handle, Image);
                This.Images.Include (Image, Module);
+               for Name of Skit.Handles.Images.Export_Names (Image) loop
+                  This.Image_Names.Include
+                    (Ada.Strings.Unbounded.To_String (Name), Module.Name);
+               end loop;
             end if;
          end;
       end Visit;

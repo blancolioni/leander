@@ -134,46 +134,6 @@ a diagnostic instead of an endless recursion.
 and reports neither: the useful source location belongs to the import
 declaration that asked, so the caller reports.
 
-## Module images
-
-`--precompile M.hs` compiles M and writes `M.skix` beside it. That is a
-Skit image of M's values, with Leander's annotations carrying what M
-declares (`Leander.Images`). Nothing else writes an image, and none is
-committed.
-
-`Load_Module` builds a module from its image instead of compiling it if
-both of these hold (#167):
-- **The source is unchanged.** The image is of meta version 6 and records
-  this source with the contents it has now: its full name, its size and a
-  64-bit FNV-1a digest of its contents. The time the file was written
-  doesn't count, so a copied or checked-out source keeps its image.
-- **Its imports are unchanged.** The image's import declarations are made
-  as the source would make them. After that, a hash of the source and of
-  every module it imports, transitively, must be the one the image
-  recorded. An image holds copies of everything its values reach, in other
-  modules too. So any change to a module below it makes it stale, even one
-  that leaves that module's interface alone.
-
-Otherwise the module is compiled from its source, which reports whatever
-there is to report.
-
-A module built from its image:
-- **Declarations:** it declares the module's data types, classes,
-  instances, value types, export list and re-exports, and adds the
-  module's fixities and synonyms to the process's tables.
-- **Bindings:** it has none, and is not elaborated.
-- **Caching:** it is cached like any other module.
-
-Its values belong to each handle. A handle reads into its own machine
-the images of the modules it loads, directly or through their imports,
-once each (`Handles.Read_Images`). The Prelude is loaded the same way,
-so a handle created while the Prelude has a current image never
-compiles it.
-
-`Load_Module (..., From_Source => True)` compiles a module even when it
-has a current image. `--precompile` uses it, because `Dump_Module` needs a
-compiled module and refuses one built from its image.
-
 ### Library modules
 
 The installed module directory holds the Prelude and these modules from
@@ -199,6 +159,63 @@ puts them in `Data.Char`. So `Data.Char` declares them itself, and
 Loading one module partway through another is safe — the lexer keeps its
 token state per open file — but `Parse_Context` has a single mutable
 environment, so it is saved and restored around each nested load.
+
+## Module images
+
+`--precompile M.hs` compiles M and writes `M.skix` beside it. That is a
+Skit image of M's values, with Leander's annotations carrying what M
+declares (`Leander.Images`). Nothing else writes an image, and none is
+committed.
+
+`Load_Module` builds a module from its image instead of compiling it if
+both of these hold (#167):
+- **The source is unchanged.** The image is of meta version 7 and records
+  this source with the contents it has now: its full name, its size and a
+  64-bit FNV-1a digest of its contents. The time the file was written
+  doesn't count, so a copied or checked-out source keeps its image.
+- **Its imports are unchanged.** The image's import declarations are made
+  as the source would make them. After that, a hash of the source and of
+  every module it imports, transitively, must be the one the image
+  recorded. So any change to a module below it makes it stale, even one
+  that leaves that module's interface alone.
+
+Otherwise the module is compiled from its source, which reports whatever
+there is to report.
+
+A module built from its image:
+- **Declarations:** it declares the module's data types, classes,
+  instances, value types, export list and re-exports, and adds the
+  module's fixities and synonyms to the process's tables.
+- **Bindings:** it has none, and is not elaborated.
+- **Caching:** it is cached like any other module.
+
+Its values belong to each handle. A handle reads into its own machine
+the images of the modules it loads, directly or through their imports,
+once each (`Handles.Read_Images`). The Prelude is loaded the same way,
+so a handle created while the Prelude has a current image never
+compiles it.
+
+An image holds its own module's values, and imports by name what they
+use of other modules' (#167). Skit writes such a value as a named import
+when `Dump_Module` says the name is one, which it does when both of
+these hold:
+- **An import provides it.** A module this one imports provides the
+  name wherever the image is read: it exports the name from its own
+  image, or has a binding for it to compile. That covers link names such
+  as `Prelude.map`, and also synthetic ones such as instance dictionaries
+  (`<Eq Int>`) and class defaults (`default:Show:show`).
+- **It isn't generated.** A name `Leander.Names.New_Name` made (`_1386`,
+  `$group_12`) is numbered by the process that compiled it, and another
+  process may number it differently, so it is copied.
+
+Before reading an image, a handle binds everything it imports: the
+images of its imports have been read already, and the rest are compiled.
+So an image of a module that imports the Prelude holds none of the
+Prelude.
+
+`Load_Module (..., From_Source => True)` compiles a module even when it
+has a current image. `--precompile` uses it, because `Dump_Module` needs a
+compiled module and refuses one built from its image.
 
 ## What an import brings in
 
@@ -417,10 +434,13 @@ and by the handle's `Compile` and `Infer_Type`.
   named like a library module can be passed over for the installed one,
   or the other way round. The test fixtures avoid library names for
   this reason.
-- A module's `.skix` embeds everything reachable from its exports,
-  including the Prelude cells it uses, rather than linking to its
-  imports' images. So every image repeats part of the Prelude, and is
-  stale after any change below it (#167).
+- An image is stale after any change to a module below it, even one that
+  leaves that module's interface alone. Now that images import other
+  modules' values by name, a hash of the imports' interfaces would do,
+  but the hash is still of their sources.
+- Every image carries the whole process's fixity and synonym tables,
+  because those are still process-wide (#164). For a small module they
+  are most of its image.
 - When a module's image is stale and one of its imports fails to
   compile, that import's errors can be reported twice: once while the
   image is checked, and once when the module is compiled.
