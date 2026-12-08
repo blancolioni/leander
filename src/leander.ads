@@ -63,7 +63,11 @@ package Leander is
    procedure Dump_Module
      (This        : Handle'Class;
       Path        : String;
+      Source_Path : String;
       Module_Name : String := "module");
+   --  Write the current module to the image at Path. Source_Path is the
+   --  file it was compiled from: the image records it, and is loaded only
+   --  for that file as it is now.
 
    procedure Report
      (This : Handle'Class);

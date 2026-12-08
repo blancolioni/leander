@@ -154,10 +154,11 @@ package body Leander is
    procedure Dump_Module
      (This        : Handle'Class;
       Path        : String;
+      Source_Path : String;
       Module_Name : String := "module")
    is
    begin
-      This.H.Dump_Module (Path, Module_Name);
+      This.H.Dump_Module (Path, Source_Path, Module_Name);
    end Dump_Module;
 
    --------------

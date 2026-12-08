@@ -1,5 +1,3 @@
-with Interfaces;
-
 package body Leander.Byte_Buffers is
 
    use type Interfaces.Unsigned_32;
@@ -31,6 +29,22 @@ package body Leander.Byte_Buffers is
            (Byte (Interfaces.Shift_Right (V, I * 8) and 16#FF#));
       end loop;
    end Put_U32;
+
+   -------------
+   -- Put_U64 --
+   -------------
+
+   procedure Put_U64
+     (This : in out Writer;
+      X    : Interfaces.Unsigned_64)
+   is
+      use type Interfaces.Unsigned_64;
+   begin
+      for I in 0 .. 7 loop
+         This.Data.Append
+           (Byte (Interfaces.Shift_Right (X, I * 8) and 16#FF#));
+      end loop;
+   end Put_U64;
 
    ----------------
    -- Put_String --
@@ -94,6 +108,27 @@ package body Leander.Byte_Buffers is
       C := C + 4;
       return Natural (V);
    end Get_U32;
+
+   -------------
+   -- Get_U64 --
+   -------------
+
+   function Get_U64
+     (D : Byte_Array;
+      C : in out Offset)
+      return Interfaces.Unsigned_64
+   is
+      use type Interfaces.Unsigned_64;
+      V : Interfaces.Unsigned_64 := 0;
+   begin
+      for I in 0 .. 7 loop
+         V := V or
+           Interfaces.Shift_Left
+             (Interfaces.Unsigned_64 (D (C + Offset (I))), I * 8);
+      end loop;
+      C := C + 8;
+      return V;
+   end Get_U64;
 
    ----------------
    -- Get_String --
