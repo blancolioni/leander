@@ -1751,6 +1751,56 @@ package body Leander.Tests.Integration is
       Test_Module_Reports
         ("module: a left section whose operand binds less tightly",
          Test_Root & "test_57_section_precedence.hs");
+
+      --  Prefix negation (#205).
+      Test_Module
+        ("module: a prefix negation",
+         Test_Root & "test_61_negation.hs",
+         "negLeading", "7",
+         Handle);
+      Test_Module
+        ("module: a negation binds as infix minus does",
+         Test_Root & "test_61_negation.hs",
+         "negLoose", "4",
+         Handle);
+      Test_Module
+        ("module: (- e) is a negation, not a section",
+         Test_Root & "test_61_negation.hs",
+         "negSection", "7",
+         Handle);
+      Test_Module
+        ("module: (-) is still the operator",
+         Test_Root & "test_61_negation.hs",
+         "negOperator", "7",
+         Handle);
+      Test_Module
+        ("module: a negation of an expression",
+         Test_Root & "test_61_negation.hs",
+         "negApplied", "-5",
+         Handle);
+      Test_Module
+        ("module: negative list elements",
+         Test_Root & "test_61_negation.hs",
+         "negList", "2",
+         Handle);
+      Test_Module
+        ("module: a negation after a looser operator",
+         Test_Root & "test_61_negation.hs",
+         "negCompare", "K",
+         Handle);
+      Test_Module
+        ("module: a negative literal pattern",
+         Test_Root & "test_61_negation.hs",
+         "negPatterns", "13",
+         Handle);
+      Test_Module
+        ("module: negative literals in case alternatives",
+         Test_Root & "test_61_negation.hs",
+         "negCases", "200",
+         Handle);
+      Test_Module_Reports
+        ("module: a negation after a tighter operator",
+         Test_Root & "test_61_negation_mixed.hs");
       Test_Module
         ("module: an as-pattern",
          Test_Root & "test_58_as_patterns.hs",
