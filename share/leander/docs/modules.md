@@ -13,12 +13,20 @@ purpose:
 - **Linkage** — what a compiled binding can *reach*. This is decided by
   what is in the environment, and is deliberately wider.
 
-Keeping them apart is not a stylistic choice. `Con_Data_Type`,
-`Data_Type`, `Constructor` and `Get_Class` read their maps with `Element`
-and have no fallback to imports, so removing an entry produces
-`Constraint_Error` rather than a diagnostic. Nothing is ever removed from
-an environment. A name a module may not write is one that was never
-inserted under the name it would write.
+Keeping them apart is not a stylistic choice. Compiled code names a type,
+constructor or class by its declaring module's own name (`T`). An
+importer may hold that name only under another key (`B.T`, after `import
+qualified B`), or not at all. So `Con_Data_Type`, `Data_Type`,
+`Constructor` and `Get_Class` look in the module's own tables first, and
+then follow its imports (`Reaches`, #208), as `Get_Bound_Calculus` does
+for values. `Exists` answers from the module's own tables only, which are
+its scope. Nothing is ever removed from an environment. A name a module
+may not write is one that was never inserted under the name it would
+write.
+
+A constructor written qualified in a pattern, as in `f (B.T n)`, arrives
+under the key the module holds it under. `Data_Types.Constructor_Index`
+matches it by its own name, as record syntax already did.
 
 ## Canonical names
 

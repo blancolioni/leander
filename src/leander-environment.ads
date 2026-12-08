@@ -49,6 +49,22 @@ package Leander.Environment is
       Class : Element_Class)
       return Boolean
       is abstract;
+   --  Whether Name is in this module's own tables: what the module may
+   --  write.
+
+   function Reaches
+     (This  : Abstraction;
+      Name  : Leander.Names.Leander_Name;
+      Class : Element_Class)
+      return Boolean
+      is abstract;
+   --  Whether Name can be found for code this module compiles: it Exists
+   --  here, or a module this one imports reaches it (#208).  Compiled
+   --  code names a type, constructor or class by its declaring module's
+   --  own name, which a qualified import never puts in the importer's
+   --  tables, and which an inherited name may not be under either.  So
+   --  the lookups below follow the imports when the tables lack it, as
+   --  Get_Bound_Calculus does for values.  Exists stays the scope check.
 
    function Type_Env
      (This : Abstraction)
@@ -60,7 +76,7 @@ package Leander.Environment is
       Name : Leander.Names.Leander_Name)
       return Leander.Core.Schemes.Reference
       is abstract
-     with Pre'Class => This.Exists (Name, Constructor);
+     with Pre'Class => This.Reaches (Name, Constructor);
 
    function Constructor
      (This : Abstraction'Class;
@@ -73,23 +89,23 @@ package Leander.Environment is
       Name : Leander.Names.Leander_Name)
       return Leander.Calculus.Tree
       is abstract
-     with Pre'Class => This.Exists (Name, Constructor);
+     with Pre'Class => This.Reaches (Name, Constructor);
 
    function Con_Data_Type
      (This : Abstraction;
       Id   : Leander.Core.Conid)
       return Leander.Data_Types.Reference
       is abstract
-     with Pre'Class => This.Exists (Leander.Names.Leander_Name (Id),
-                                    Constructor);
+     with Pre'Class => This.Reaches (Leander.Names.Leander_Name (Id),
+                                     Constructor);
 
    function Data_Type
      (This : Abstraction;
       Id   : Leander.Core.Conid)
       return Leander.Data_Types.Reference
       is abstract
-     with Pre'Class => This.Exists (Leander.Names.Leander_Name (Id),
-                                    Type_Constructor);
+     with Pre'Class => This.Reaches (Leander.Names.Leander_Name (Id),
+                                     Type_Constructor);
 
    function Label_Data_Type
      (This  : Abstraction;

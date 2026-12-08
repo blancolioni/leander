@@ -2397,6 +2397,36 @@ package body Leander.Tests.Integration is
       --  the two are under different keys once the import has renamed
       --  Tagged's own names.
       Test_Module
+        ("module: a constructor pattern through a qualified import",
+         Modules_Root & "QualifiedLink.hs",
+         "qlSquare", "16",
+         Handle);
+
+      Test_Module
+        ("module: a nullary constructor through a qualified import",
+         Modules_Root & "QualifiedLink.hs",
+         "qlDot", "0",
+         Handle);
+
+      Test_Module
+        ("module: a class method through a qualified import",
+         Modules_Root & "QualifiedLink.hs",
+         "qlSize", "31",
+         Handle);
+
+      Test_Module
+        ("module: a qualified import's patterns, one import further",
+         Modules_Root & "UseQualifiedLink.hs",
+         "uqlArea", "25",
+         Handle);
+
+      Test_Module
+        ("module: a qualified import's class, one import further",
+         Modules_Root & "UseQualifiedLink.hs",
+         "uqlSize", "21",
+         Handle);
+
+      Test_Module
         ("module: a local declaration shadows an imported name",
          Modules_Root & "Shadowing.hs",
          "mine", "2",
