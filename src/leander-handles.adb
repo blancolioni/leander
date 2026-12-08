@@ -400,7 +400,7 @@ package body Leander.Handles is
                Leander.Parser.Module_Imports (This.Env.Name),
                This.Env);
          elsif Export_Name = Fixity_Name then
-            return Leander.Images.Encode_Fixities;
+            return Leander.Images.Encode_Fixities (This.Env.Name);
          elsif Export_Name = Synonym_Name then
             return Leander.Images.Encode_Synonyms;
          elsif Has_Prefix (Export_Name, Class_Prefix) then

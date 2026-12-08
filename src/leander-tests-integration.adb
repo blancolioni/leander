@@ -2698,6 +2698,13 @@ package body Leander.Tests.Integration is
          Modules_Root & "UseSameNames.hs",
          "useSame", "K",
          Handle);
+      --  A fixity belongs to its operator, and comes with it through an
+      --  import, qualified or not, and only with it (#164).
+      Test_Module
+        ("module: each operator parses by its own fixity",
+         Modules_Root & "UseFixities.hs",
+         "useFixities", "K",
+         Handle);
       Test_Module
         ("module: a module's own lookup uses the Prelude's",
          Modules_Root & "OwnPreludeNames.hs",

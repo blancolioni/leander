@@ -93,7 +93,8 @@ package body Leander.Images is
                         Assoc : constant Natural := BB.Get_U8 (Bytes, C);
                         Prio  : constant Natural := BB.Get_U8 (Bytes, C);
                      begin
-                        Leander.Parser.Add_Fixity (Op, Assoc, Prio);
+                        Leander.Parser.Add_Fixity
+                          (Op, Env.Name, Assoc, Prio);
                      end;
                   end loop;
                end;
@@ -234,16 +235,28 @@ package body Leander.Images is
    -- Encode_Fixities --
    ---------------------
 
-   function Encode_Fixities return Ada.Streams.Stream_Element_Array is
+   function Encode_Fixities
+     (Module : String)
+      return Ada.Streams.Stream_Element_Array
+   is
       Entries : constant Leander.Parser.Fixity_Entry_Array :=
                   Leander.Parser.All_Fixities;
+      Count   : Natural := 0;
       W       : BB.Writer;
    begin
-      W.Put_U32 (Entries'Length);
       for E of Entries loop
-         W.Put_String (To_String (E.Operator));
-         W.Put_U8 (E.Associativity);
-         W.Put_U8 (E.Priority);
+         if To_String (E.Module) = Module then
+            Count := Count + 1;
+         end if;
+      end loop;
+
+      W.Put_U32 (Count);
+      for E of Entries loop
+         if To_String (E.Module) = Module then
+            W.Put_String (To_String (E.Operator));
+            W.Put_U8 (E.Associativity);
+            W.Put_U8 (E.Priority);
+         end if;
       end loop;
       return W.To_Bytes;
    end Encode_Fixities;

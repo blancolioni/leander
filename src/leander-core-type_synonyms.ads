@@ -5,17 +5,16 @@ package Leander.Core.Type_Synonyms is
    --  A type synonym is a compile-time rewrite and nothing else: it has no
    --  runtime representation, no constructors, and never reaches inference.
    --
-   --  The table is global to the process rather than per environment, for
-   --  the same reason the fixity table is: expansion happens inside
-   --  Syntax.Types.To_Core, which has no environment to consult.  It is
+   --  The table is global to the process rather than per environment:
+   --  expansion happens inside Syntax.Types.To_Core, which has no
+   --  environment to consult.  It is
    --  never cleared between handles -- a second Leander.Create reuses an
    --  already-registered Prelude rather than reparsing it, so clearing
    --  would throw away synonyms nothing would put back.  Two modules can
    --  therefore see each other's synonyms regardless of what their import
    --  and export lists say -- unlike data types and values, which #66
-   --  gave per-module keys.  Scoping synonyms (and fixities, which have
-   --  the same shape) is separate work; see
-   --  share/leander/docs/modules.md.
+   --  gave per-module keys.  Scoping synonyms is separate work (#164);
+   --  see share/leander/docs/modules.md.
    --
    --  A declaration stores its right-hand side with each parameter replaced
    --  by a TGen index, so expanding an application is Types.Instantiate over

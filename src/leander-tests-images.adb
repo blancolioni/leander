@@ -720,6 +720,53 @@ package body Leander.Tests.Images is
          return False;
       end Imports_From;
 
+      function Fixities_In (Image : String) return String;
+      --  The keys of the operators whose fixities the image at Image
+      --  declares, each followed by a space.
+
+      -----------------
+      -- Fixities_In --
+      -----------------
+
+      function Fixities_In (Image : String) return String is
+         Result : Ada.Strings.Unbounded.Unbounded_String;
+
+         procedure On_Annotation
+           (Export_Name : String;
+            Bytes       : Ada.Streams.Stream_Element_Array);
+
+         -------------------
+         -- On_Annotation --
+         -------------------
+
+         procedure On_Annotation
+           (Export_Name : String;
+            Bytes       : Ada.Streams.Stream_Element_Array)
+         is
+            package BB renames Leander.Byte_Buffers;
+            C : BB.Offset := Bytes'First;
+         begin
+            if Leander.Images.Has_Prefix
+              (Export_Name, Leander.Images.Fixity_Prefix)
+            then
+               for I in 1 .. BB.Get_U32 (Bytes, C) loop
+                  declare
+                     Op    : constant String := BB.Get_String (Bytes, C);
+                     Assoc : constant Natural := BB.Get_U8 (Bytes, C);
+                     Prio  : constant Natural := BB.Get_U8 (Bytes, C);
+                  begin
+                     pragma Unreferenced (Assoc, Prio);
+                     Ada.Strings.Unbounded.Append (Result, Op & " ");
+                  end;
+               end loop;
+            end if;
+         end On_Annotation;
+
+      begin
+         Skit.Handles.Images.Read_Annotations (Image, On_Annotation'Access);
+         return Ada.Strings.Unbounded.To_String (Result);
+      end Fixities_In;
+
       procedure Forget;
       --  Forget the loaded modules, so that the next load loads them.
 
@@ -793,6 +840,13 @@ package body Leander.Tests.Images is
             Imports_From (Dir & "/ImgUse.skix", "ImgBase"));
       Test ("module image: none of its own",
             not Imports_From (Dir & "/ImgUse.skix", "ImgUse"));
+
+      --  An image carries the fixities its module declares, by operator,
+      --  and no other module's (#164).
+      Test ("module image: its own fixities",
+            Fixities_In (Dir & "/ImgBase.skix") = "ImgBase.|+| ");
+      Test ("module image: no other module's fixities",
+            Fixities_In (Dir & "/ImgUse.skix") = "");
       Test ("module image: no generated name",
             not Imports_Generated (Dir & "/ImgBase.skix")
             and then not Imports_Generated (Dir & "/ImgUse.skix"));

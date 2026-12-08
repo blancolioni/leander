@@ -184,8 +184,9 @@ there is to report.
 
 A module built from its image:
 - **Declarations:** it declares the module's data types, classes,
-  instances, value types, export list and re-exports, and adds the
-  module's fixities and synonyms to the process's tables.
+  instances, value types, export list and re-exports. It adds the
+  fixities the module declared, by operator, and its synonyms, to the
+  process's tables.
 - **Bindings:** it has none, and is not elaborated.
 - **Caching:** it is cached like any other module.
 
@@ -388,16 +389,32 @@ exactly these names — is the only way anything in the image can be
 reached. An export list says what another module may write; it has no
 business deciding what the loader can find.
 
-**Fixities and type synonyms stay process-global.** `Leander.Parser.Expressions`'s fixity map and `Leander.Core.Type_Synonyms`' table are
-package-level state, because expansion happens inside `Syntax.Types.To_Core`, which has no environment to consult. So `infixl 6 <+>` and
-`type String = [Char]` are visible in every module regardless of any
-import or export list, and `hiding` will not affect parsing. Scoping them
-is a separate piece of work (#164). Until then, a handle that loads a new
-version of a module also changes the fixities and synonyms an older
-handle parses with. Any import-carried fixity must go through
-`Leander.Parser.Add_Fixity` → `Set_Fixity`, never
+**A fixity belongs to its operator.** The fixity table in
+`Leander.Parser.Expressions` is one for the process, but it is keyed by
+the operator a declaration is for, such as `Prelude.+` or `M.<+>`, not by
+how the operator is written (#164). The parser finds an operator's key
+through the scope of the module it parses:
+- **Qualified:** the operator the qualifier names.
+- **Imported:** the origin the import recorded for the bare name.
+- **Otherwise:** the module's own, which has a fixity only if the module
+  declares one.
+
+So a fixity comes with its operator wherever an import brings it, and
+stays out where none does: `hiding` an operator, or importing a module
+qualified only, leaves an operator of that name written bare at
+`infixl 9`. Two modules can declare one operator name with different
+fixities, because they are two operators. A fixity decoded from an image
+goes through `Leander.Parser.Add_Fixity` → `Set_Fixity`, never
 `Expressions.Add_Fixity`, which calls `Warning` and raises outside a lexer
 session.
+
+**Type synonyms stay process-global.** `Leander.Core.Type_Synonyms`' table
+is package-level state, because expansion happens inside
+`Syntax.Types.To_Core`, which has no environment to consult. So
+`type String = [Char]` is visible in every module regardless of any import
+or export list. Scoping synonyms is a separate piece of work (#164). Until
+then, a handle that loads a new version of a module also changes the
+synonyms an older handle parses with.
 
 **The implicit Prelude import is an ordinary import.** It is a
 synthesised `import Prelude` rather than a special case, made after the
@@ -438,9 +455,11 @@ and by the handle's `Compile` and `Infer_Type`.
   leaves that module's interface alone. Now that images import other
   modules' values by name, a hash of the imports' interfaces would do,
   but the hash is still of their sources.
-- Every image carries the whole process's fixity and synonym tables,
-  because those are still process-wide (#164). For a small module they
-  are most of its image.
+- Every image carries the whole process's synonym table, because it is
+  still process-wide (#164).
+- A qualified operator can't be written infix (`a M.+ b`), only in a
+  section (`(M.+)`), so a qualified operator's fixity is never asked
+  for (#165).
 - When a module's image is stale and one of its imports fails to
   compile, that import's errors can be reported twice: once while the
   image is checked, and once when the module is compiled.

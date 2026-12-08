@@ -868,7 +868,8 @@ package body Leander.Parser.Declarations is
                   Scan;
                end if;
 
-               Expressions.Add_Fixity (Scan_Identifier, Assoc, Priority);
+               Expressions.Add_Fixity
+                 (Context, Scan_Identifier, Assoc, Priority);
 
                while Tok = Tok_Comma loop
                   Scan;
@@ -879,7 +880,8 @@ package body Leander.Parser.Declarations is
                      end loop;
                   end if;
                   if At_Operator then
-                     Expressions.Add_Fixity (Scan_Identifier, Assoc, Priority);
+                     Expressions.Add_Fixity
+                       (Context, Scan_Identifier, Assoc, Priority);
                   end if;
                end loop;
             end;
