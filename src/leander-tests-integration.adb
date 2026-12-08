@@ -1948,6 +1948,41 @@ package body Leander.Tests.Integration is
          Test_Root & "test_59_standard_modules.hs",
          "stdClasses", "K",
          Handle);
+      Test_Module
+        ("module: Data.Map: construction and conversion",
+         Test_Root & "test_59_standard_modules.hs",
+         "stdMapBuild", "K",
+         Handle);
+      Test_Module
+        ("module: Data.Map: lookup, member, findWithDefault, (!)",
+         Test_Root & "test_59_standard_modules.hs",
+         "stdMapLookup", "K",
+         Handle);
+      Test_Module
+        ("module: Data.Map: insert, delete, adjust, alter",
+         Test_Root & "test_59_standard_modules.hs",
+         "stdMapUpdate", "K",
+         Handle);
+      Test_Module
+        ("module: Data.Map: stays ordered through many updates",
+         Test_Root & "test_59_standard_modules.hs",
+         "stdMapBalance", "K",
+         Handle);
+      Test_Module
+        ("module: Data.Map: map, filter, folds",
+         Test_Root & "test_59_standard_modules.hs",
+         "stdMapTraverse", "K",
+         Handle);
+      Test_Module
+        ("module: Data.Map: union and unionWith",
+         Test_Root & "test_59_standard_modules.hs",
+         "stdMapUnion", "K",
+         Handle);
+      Test_Module
+        ("module: Data.Map: Eq, Show and Functor",
+         Test_Root & "test_59_standard_modules.hs",
+         "stdMapInstances", "K",
+         Handle);
       --  A module's own >>=, >>, concatMap and enumFromTo leave the
       --  code generated for do, comprehensions and sequences alone
       --  (issue #222).

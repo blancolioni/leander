@@ -156,6 +156,16 @@ and `lex`, and withholds them from its export list, because the report
 puts them in `Data.Char`. So `Data.Char` declares them itself, and
 `Data.Char.isSpace` is bound apart from the Prelude's `isSpace`.
 
+`Data.Map` is not one of the report's libraries, but the part of the
+containers package's that programs use most (#216): `Map` with `Eq`,
+`Show` and `Functor` instances, `empty`, `singleton`, `fromList`,
+`toList`, `insert`, `insertWith`, `delete`, `adjust`, `alter`, `lookup`,
+`findWithDefault`, `member`, `size`, `null`, `map`, `filter`, `foldr`,
+`foldrWithKey`, `keys`, `elems`, `union`, `unionWith` and `(!)`. It is a
+weight-balanced tree, as the package's is. Several of its names are the
+Prelude's, so a program imports it qualified, and writes `(M.!) m k`
+until a qualified operator can be written infix (#165).
+
 Loading one module partway through another is safe — the lexer keeps its
 token state per open file — but `Parse_Context` has a single mutable
 environment, so it is saved and restored around each nested load.
