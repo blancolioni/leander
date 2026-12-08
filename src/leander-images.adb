@@ -28,7 +28,11 @@ package body Leander.Images is
       C     : in out BB.Offset)
       return Leander.Syntax.Modules.Import_Declaration;
 
-   procedure Decode_Synonyms (Bytes : Ada.Streams.Stream_Element_Array);
+   procedure Decode_Synonyms
+     (Bytes : Ada.Streams.Stream_Element_Array;
+      Env   : Leander.Environment.Reference);
+   --  Restore the synonyms Env's image declares: each into the process's
+   --  table under its key, and into Env under its own name.
 
    procedure Apply_Exports
      (Bytes : Ada.Streams.Stream_Element_Array;
@@ -93,12 +97,13 @@ package body Leander.Images is
                         Assoc : constant Natural := BB.Get_U8 (Bytes, C);
                         Prio  : constant Natural := BB.Get_U8 (Bytes, C);
                      begin
-                        Leander.Parser.Add_Fixity (Op, Assoc, Prio);
+                        Leander.Parser.Add_Fixity
+                          (Op, Env.Name, Assoc, Prio);
                      end;
                   end loop;
                end;
             elsif Has_Prefix (Export_Name, Synonym_Prefix) then
-               Decode_Synonyms (Bytes);
+               Decode_Synonyms (Bytes, Env);
             else
                --  Exported under its link name; typed under its own.
                Env.Set_Scheme
@@ -213,7 +218,10 @@ package body Leander.Images is
    -- Decode_Synonyms --
    ---------------------
 
-   procedure Decode_Synonyms (Bytes : Ada.Streams.Stream_Element_Array) is
+   procedure Decode_Synonyms
+     (Bytes : Ada.Streams.Stream_Element_Array;
+      Env   : Leander.Environment.Reference)
+   is
       package TS renames Leander.Core.Types.Serialize;
       C  : BB.Offset := Bytes'First;
       Cn : constant Natural := BB.Get_U32 (Bytes, C);
@@ -226,6 +234,7 @@ package body Leander.Images is
          begin
             Leander.Core.Type_Synonyms.Add_Expanded
               (Leander.Core.To_Conid (Name), Arity, Defn);
+            Env.Type_Synonym (Env.Local_Name (Name));
          end;
       end loop;
    end Decode_Synonyms;
@@ -234,16 +243,28 @@ package body Leander.Images is
    -- Encode_Fixities --
    ---------------------
 
-   function Encode_Fixities return Ada.Streams.Stream_Element_Array is
+   function Encode_Fixities
+     (Module : String)
+      return Ada.Streams.Stream_Element_Array
+   is
       Entries : constant Leander.Parser.Fixity_Entry_Array :=
                   Leander.Parser.All_Fixities;
+      Count   : Natural := 0;
       W       : BB.Writer;
    begin
-      W.Put_U32 (Entries'Length);
       for E of Entries loop
-         W.Put_String (To_String (E.Operator));
-         W.Put_U8 (E.Associativity);
-         W.Put_U8 (E.Priority);
+         if To_String (E.Module) = Module then
+            Count := Count + 1;
+         end if;
+      end loop;
+
+      W.Put_U32 (Count);
+      for E of Entries loop
+         if To_String (E.Module) = Module then
+            W.Put_String (To_String (E.Operator));
+            W.Put_U8 (E.Associativity);
+            W.Put_U8 (E.Priority);
+         end if;
       end loop;
       return W.To_Bytes;
    end Encode_Fixities;
@@ -309,17 +330,25 @@ package body Leander.Images is
    -- Encode_Synonyms --
    ---------------------
 
-   function Encode_Synonyms return Ada.Streams.Stream_Element_Array is
+   function Encode_Synonyms
+     (Env : Leander.Environment.Reference)
+      return Ada.Streams.Stream_Element_Array
+   is
       package TS renames Leander.Core.Types.Serialize;
-      W : BB.Writer;
+      Names : constant Leander.Names.Name_Array := Env.Own_Synonyms;
+      W     : BB.Writer;
    begin
-      W.Put_U32 (Leander.Core.Type_Synonyms.Count);
-      for I in 1 .. Leander.Core.Type_Synonyms.Count loop
-         W.Put_String
-           (Leander.Core.To_String
-              (Leander.Core.Type_Synonyms.Synonym_Name (I)));
-         W.Put_U32 (Leander.Core.Type_Synonyms.Synonym_Arity (I));
-         TS.Put (W, Leander.Core.Type_Synonyms.Synonym_Definition (I));
+      W.Put_U32 (Names'Length);
+      for Name of Names loop
+         declare
+            Key : constant Leander.Core.Conid :=
+                    Leander.Core.To_Conid
+                      (Env.Canonical_Name (Leander.Names.To_String (Name)));
+         begin
+            W.Put_String (Leander.Core.To_String (Key));
+            W.Put_U32 (Leander.Core.Type_Synonyms.Arity (Key));
+            TS.Put (W, Leander.Core.Type_Synonyms.Definition (Key));
+         end;
       end loop;
       return W.To_Bytes;
    end Encode_Synonyms;

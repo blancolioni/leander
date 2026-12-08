@@ -112,6 +112,12 @@ package body Leander.Parser.Types is
                         Core.To_String
                           (Context.Environment.Data_Type
                              (Core.To_Conid (Key)).Id));
+                  elsif Context.Environment.Synonym_Key (Key) /= "" then
+                     --  A synonym in scope, named by its key in the
+                     --  process's synonym table, which To_Core expands
+                     --  (#164).
+                     return Constructor
+                       (Loc, Context.Environment.Synonym_Key (Key));
                   else
                      --  Not a type in scope, yet: it may be declared
                      --  further down. A qualified name has been checked

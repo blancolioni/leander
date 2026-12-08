@@ -12,6 +12,7 @@ with Leander.Byte_Buffers;
 with Leander.Core.Type_Classes;
 with Leander.Core.Type_Classes.Serialize;
 with Leander.Core.Type_Synonyms;
+with Leander.Core.Types.Serialize;
 with Leander.Data_Types;
 with Leander.Data_Types.Serialize;
 with Leander.Environment;
@@ -282,7 +283,7 @@ package body Leander.Tests.Images is
                         Leander.Resources.Resource_Path
                         & "modules/Prelude.skix";
          String_Id  : constant Leander.Core.Conid :=
-                        Leander.Core.To_Conid ("String");
+                        Leander.Core.To_Conid ("Prelude.String");
          Had_Synonym : Boolean;
       begin
          if Ada.Directories.Exists (Image_Path) then
@@ -720,6 +721,102 @@ package body Leander.Tests.Images is
          return False;
       end Imports_From;
 
+      function Fixities_In (Image : String) return String;
+      --  The keys of the operators whose fixities the image at Image
+      --  declares, each followed by a space.
+
+      -----------------
+      -- Fixities_In --
+      -----------------
+
+      function Fixities_In (Image : String) return String is
+         Result : Ada.Strings.Unbounded.Unbounded_String;
+
+         procedure On_Annotation
+           (Export_Name : String;
+            Bytes       : Ada.Streams.Stream_Element_Array);
+
+         -------------------
+         -- On_Annotation --
+         -------------------
+
+         procedure On_Annotation
+           (Export_Name : String;
+            Bytes       : Ada.Streams.Stream_Element_Array)
+         is
+            package BB renames Leander.Byte_Buffers;
+            C : BB.Offset := Bytes'First;
+         begin
+            if Leander.Images.Has_Prefix
+              (Export_Name, Leander.Images.Fixity_Prefix)
+            then
+               for I in 1 .. BB.Get_U32 (Bytes, C) loop
+                  declare
+                     Op    : constant String := BB.Get_String (Bytes, C);
+                     Assoc : constant Natural := BB.Get_U8 (Bytes, C);
+                     Prio  : constant Natural := BB.Get_U8 (Bytes, C);
+                  begin
+                     pragma Unreferenced (Assoc, Prio);
+                     Ada.Strings.Unbounded.Append (Result, Op & " ");
+                  end;
+               end loop;
+            end if;
+         end On_Annotation;
+
+      begin
+         Skit.Handles.Images.Read_Annotations (Image, On_Annotation'Access);
+         return Ada.Strings.Unbounded.To_String (Result);
+      end Fixities_In;
+
+      function Synonyms_In (Image : String) return String;
+      --  The keys of the synonyms the image at Image declares, each
+      --  followed by a space.
+
+      -----------------
+      -- Synonyms_In --
+      -----------------
+
+      function Synonyms_In (Image : String) return String is
+         Result : Ada.Strings.Unbounded.Unbounded_String;
+
+         procedure On_Annotation
+           (Export_Name : String;
+            Bytes       : Ada.Streams.Stream_Element_Array);
+
+         -------------------
+         -- On_Annotation --
+         -------------------
+
+         procedure On_Annotation
+           (Export_Name : String;
+            Bytes       : Ada.Streams.Stream_Element_Array)
+         is
+            package BB renames Leander.Byte_Buffers;
+            package TS renames Leander.Core.Types.Serialize;
+            C : BB.Offset := Bytes'First;
+         begin
+            if Leander.Images.Has_Prefix
+              (Export_Name, Leander.Images.Synonym_Prefix)
+            then
+               for I in 1 .. BB.Get_U32 (Bytes, C) loop
+                  declare
+                     Name  : constant String := BB.Get_String (Bytes, C);
+                     Arity : constant Natural := BB.Get_U32 (Bytes, C);
+                     Defn  : constant Leander.Core.Types.Reference :=
+                               TS.Get (Bytes, C);
+                  begin
+                     pragma Unreferenced (Arity, Defn);
+                     Ada.Strings.Unbounded.Append (Result, Name & " ");
+                  end;
+               end loop;
+            end if;
+         end On_Annotation;
+
+      begin
+         Skit.Handles.Images.Read_Annotations (Image, On_Annotation'Access);
+         return Ada.Strings.Unbounded.To_String (Result);
+      end Synonyms_In;
+
       procedure Forget;
       --  Forget the loaded modules, so that the next load loads them.
 
@@ -793,6 +890,17 @@ package body Leander.Tests.Images is
             Imports_From (Dir & "/ImgUse.skix", "ImgBase"));
       Test ("module image: none of its own",
             not Imports_From (Dir & "/ImgUse.skix", "ImgUse"));
+
+      --  An image carries the fixities its module declares, by operator,
+      --  and no other module's (#164).
+      Test ("module image: its own fixities",
+            Fixities_In (Dir & "/ImgBase.skix") = "ImgBase.|+| ");
+      Test ("module image: no other module's fixities",
+            Fixities_In (Dir & "/ImgUse.skix") = "");
+      Test ("module image: its own synonyms",
+            Synonyms_In (Dir & "/ImgBase.skix") = "ImgBase.ImgCount ");
+      Test ("module image: no other module's synonyms",
+            Synonyms_In (Dir & "/ImgUse.skix") = "");
       Test ("module image: no generated name",
             not Imports_Generated (Dir & "/ImgBase.skix")
             and then not Imports_Generated (Dir & "/ImgUse.skix"));

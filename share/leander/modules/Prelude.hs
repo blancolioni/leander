@@ -1,5 +1,6 @@
 module Prelude
   ( Bool(..), Either(..), IO(..), IOError, Maybe(..), Ordering(..),
+    String, ShowS, ReadS, FilePath,
     Applicative(..), Bounded(..), Enum(..), Eq(..), Functor(..),
     Monad(..), Num(..), Ord(..), Read(..), Show(..), all, and, any,
     appendFile, asTypeOf, break, catch, concat, concatMap, const, curry,

@@ -54,34 +54,48 @@ private package Leander.Parser.Expressions is
    type Associativity_Type is (Left, Right, None);
    type Priority_Range is range 0 .. 9;
 
+   --  A fixity belongs to the operator it describes, not to how the
+   --  operator is written (#164). So the table is keyed by the operator's
+   --  key: what the module that declares it calls it to an importer, such
+   --  as "Prelude.+". An operator is looked up through the scope of the
+   --  module being parsed, so the fixity comes with the operator wherever
+   --  an import brings it, qualified or not, and stays out wherever one
+   --  doesn't. Two modules' operators of one name are two operators, and
+   --  can have different fixities.
+
    procedure Add_Fixity
-     (Operator      : String;
+     (Context       : Parse_Context'Class;
+      Operator      : String;
       Associativity : Associativity_Type;
       Priority      : Priority_Range);
+   --  Record the fixity declaration the module Context parses makes for
+   --  its own Operator.
 
    procedure Set_Fixity
-     (Operator      : String;
+     (Key           : String;
+      Module        : String;
       Associativity : Associativity_Type;
       Priority      : Priority_Range);
-   --  Like Add_Fixity but without the "redefinition" Warning -- for
-   --  restoring a fixity table decoded from a .skix image (see
-   --  Leander.Parser.Add_Fixity), a context with no active lexer session
-   --  for Warning to report a source location against.
+   --  Record that Module declared the fixity of the operator whose key is
+   --  Key, without the "redefinition" Warning -- for restoring a fixity
+   --  decoded from a .skix image (see Leander.Parser.Add_Fixity), a
+   --  context with no active lexer session for Warning to report a source
+   --  location against.
 
    type Fixity_Info is
       record
          Operator      : Ada.Strings.Unbounded.Unbounded_String;
+         Module        : Ada.Strings.Unbounded.Unbounded_String;
          Associativity : Associativity_Type;
          Priority      : Priority_Range;
       end record;
+   --  Operator is the operator's key, and Module the module that declared
+   --  its fixity.
 
    type Fixity_Info_Array is array (Positive range <>) of Fixity_Info;
 
    function All_Fixities return Fixity_Info_Array;
-   --  Every operator fixity declaration registered so far (the table is a
-   --  single process-global, not per-module -- see Leander.Images for
-   --  why that's fine here: a .skix also carries the fixity declarations,
-   --  restored by re-calling Add_Fixity on load rather than by
-   --  re-parsing them).
+   --  Every operator fixity declaration registered so far, by any module.
+   --  A module's image carries the ones it declared.
 
 end Leander.Parser.Expressions;

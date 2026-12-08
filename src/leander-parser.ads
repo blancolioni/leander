@@ -112,25 +112,29 @@ package Leander.Parser is
    --  directory. Exposed for testing the search order without loading.
 
    procedure Add_Fixity
-     (Operator      : String;
+     (Key           : String;
+      Module        : String;
       Associativity : Natural;
       Priority      : Natural);
-   --  Restore a single decoded operator fixity declaration (Associativity:
-   --  0 = infixl, 1 = infixr, 2 = infix; Priority: 0 .. 9) without parsing
-   --  an "infixl"/"infixr"/"infix" declaration for it.
+   --  Restore a single decoded operator fixity declaration, which Module
+   --  made for the operator whose key is Key (Associativity: 0 = infixl,
+   --  1 = infixr, 2 = infix; Priority: 0 .. 9), without parsing an
+   --  "infixl"/"infixr"/"infix" declaration for it.
 
    type Fixity_Entry is
       record
          Operator      : Ada.Strings.Unbounded.Unbounded_String;
+         Module        : Ada.Strings.Unbounded.Unbounded_String;
          Associativity : Natural;
          Priority      : Natural;
       end record;
+   --  Operator is the key of the operator, such as "Prelude.+", and
+   --  Module the module that declared its fixity (#164).
 
    type Fixity_Entry_Array is array (Positive range <>) of Fixity_Entry;
 
    function All_Fixities return Fixity_Entry_Array;
-   --  Every operator fixity declaration registered so far, for Dump_Module
-   --  to encode into a module's .skix image.
+   --  Every operator fixity declaration registered so far, by any module.
 
    function Current_Source_Location return Leander.Source.Source_Location;
 

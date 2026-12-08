@@ -108,11 +108,14 @@ package body Leander.Environment is
          Origins               : Key_Maps;
          Reexports             : Key_Maps;
          Linked                : Name_Sets.Set;
+         Synonyms              : String_Maps.Map;
       end record;
       --  Origins maps a bare key an import inserted to the key its
       --  declaring module's importers hold it under, where they differ.
       --  Reexports maps each name the export list re-exports to the key
       --  this module holds it under (#168).
+      --  Synonyms maps each name a type synonym may be written as here to
+      --  the key the process's synonym table holds it under (#164).
       --  Linked holds the names whose tree in Values has been through
       --  Link_Name already (#166), so that it is renamed once rather than
       --  every time a handle links it.
@@ -257,6 +260,21 @@ package body Leander.Environment is
       Name : String)
       return Boolean
    is (This.Own.Contains (Name));
+
+   overriding procedure Type_Synonym
+     (This : in out Instance;
+      Name : String);
+
+   overriding function Synonym_Key
+     (This : Instance;
+      Name : String)
+      return String
+   is (if This.Synonyms.Contains (Name) then This.Synonyms.Element (Name)
+       else "");
+
+   overriding function Own_Synonyms
+     (This : Instance)
+      return Leander.Names.Name_Array;
 
    overriding function Canonical_Name
      (This : Instance;
@@ -403,6 +421,47 @@ package body Leander.Environment is
       end loop;
       return Result (1 .. Next);
    end Declared_Names;
+
+   ------------------
+   -- Own_Synonyms --
+   ------------------
+
+   overriding function Own_Synonyms
+     (This : Instance)
+      return Leander.Names.Name_Array
+   is
+      Result : Leander.Names.Name_Array
+                 (1 .. Natural (This.Synonyms.Length));
+      Next   : Natural := 0;
+   begin
+      for Position in This.Synonyms.Iterate loop
+         declare
+            Name : constant String := String_Maps.Key (Position);
+         begin
+            if This.Own.Contains (Name)
+              and then String_Maps.Element (Position)
+                         = This.Canonical_Name (Name)
+            then
+               Next := Next + 1;
+               Result (Next) := Leander.Names.To_Leander_Name (Name);
+            end if;
+         end;
+      end loop;
+      return Result (1 .. Next);
+   end Own_Synonyms;
+
+   ------------------
+   -- Type_Synonym --
+   ------------------
+
+   overriding procedure Type_Synonym
+     (This : in out Instance;
+      Name : String)
+   is
+   begin
+      This.Synonyms.Include (Name, This.Canonical_Name (Name));
+      This.Own.Include (Name);
+   end Type_Synonym;
 
    --------------------
    -- Is_Prefixable --
@@ -591,6 +650,7 @@ package body Leander.Environment is
       case Space is
          when Type_Names =>
             return This.Tycons.Contains (Name)
+              or else This.Synonyms.Contains (Name)
               or else This.Classes.Contains (Name);
          when Value_Names =>
             return This.Cons.Contains (Name)
@@ -1950,8 +2010,27 @@ package body Leander.Environment is
         (Key    : String;
          C      : Leander.Core.Type_Classes.Reference;
          Origin : String);
+      procedure Add_Synonym
+        (Key     : String;
+         Synonym : String;
+         Origin  : String);
       --  Insert under Key unless something is there already: the first
       --  import of a name wins.  Origin is noted only for an insertion.
+
+      -----------------
+      -- Add_Synonym --
+      -----------------
+
+      procedure Add_Synonym
+        (Key     : String;
+         Synonym : String;
+         Origin  : String) is
+      begin
+         if not This.Synonyms.Contains (Key) then
+            This.Synonyms.Insert (Key, Synonym);
+            Note_Origin (Key, Origin, Type_Names);
+         end if;
+      end Add_Synonym;
 
       ---------------
       -- Add_Class --
@@ -2043,6 +2122,20 @@ package body Leander.Environment is
          end;
       end loop;
 
+      for Position in E.Synonyms.Iterate loop
+         declare
+            Bare : constant String := String_Maps.Key (Position);
+            Key  : constant String := Canonical (Bare);
+         begin
+            if Passes (Bare, Type_Names) then
+               Add_Synonym (Key, String_Maps.Element (Position), Key);
+               if Visible (Bare, Type_Names) then
+                  Add_Synonym (Bare, String_Maps.Element (Position), Key);
+               end if;
+            end if;
+         end;
+      end loop;
+
       --  What E re-exports arrives under the key its declaring module
       --  gave it, so that the same entity has the same key however it
       --  was reached, and under its bare name when the import allows.
@@ -2066,6 +2159,12 @@ package body Leander.Environment is
                         Add_Class (Origin, E.Classes (Key), Origin);
                         if Bare then
                            Add_Class (Name, E.Classes (Key), Origin);
+                        end if;
+                     end if;
+                     if E.Synonyms.Contains (Key) then
+                        Add_Synonym (Origin, E.Synonyms (Key), Origin);
+                        if Bare then
+                           Add_Synonym (Name, E.Synonyms (Key), Origin);
                         end if;
                      end if;
                   when Value_Names =>

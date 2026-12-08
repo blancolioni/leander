@@ -5,7 +5,6 @@ with Leander.Errors;
 with Leander.Images;
 with Leander.Prelude_Names;
 with Leander.Core;
-with Leander.Core.Type_Synonyms;
 with Leander.Core.Types;
 with Leander.Data_Types;
 with Leander.Environment.Prelude;
@@ -106,8 +105,7 @@ package body Leander.Parser.Modules is
       begin
          if not Env.Exists (Key, Leander.Environment.Type_Constructor)
            and then not Env.Exists (Key, Leander.Environment.Class_Binding)
-           and then not Leander.Core.Type_Synonyms.Exists
-                          (Leander.Core.To_Conid (Name))
+           and then Env.Synonym_Key (Name) = ""
            and then not Leander.Core.Types.Is_Primitive_Name (Name)
          then
             Report (Location, "unknown type constructor: " & Name);
@@ -203,7 +201,8 @@ package body Leander.Parser.Modules is
       is (Env.Exists (Leander.Names.To_Leander_Name (Item),
                       Leander.Environment.Type_Constructor)
           or else Env.Exists (Leander.Names.To_Leander_Name (Item),
-                              Leander.Environment.Class_Binding));
+                              Leander.Environment.Class_Binding)
+          or else Env.Synonym_Key (Item) /= "");
 
       ------------
       -- Export --

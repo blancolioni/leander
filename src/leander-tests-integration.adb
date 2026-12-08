@@ -2698,6 +2698,20 @@ package body Leander.Tests.Integration is
          Modules_Root & "UseSameNames.hs",
          "useSame", "K",
          Handle);
+      --  A fixity belongs to its operator, and comes with it through an
+      --  import, qualified or not, and only with it (#164).
+      Test_Module
+        ("module: each operator parses by its own fixity",
+         Modules_Root & "UseFixities.hs",
+         "useFixities", "K",
+         Handle);
+      --  A synonym is a type name: two modules' synonyms of one name are
+      --  two synonyms, and each comes only with its import (#164).
+      Test_Module
+        ("module: each import brings in its own synonym",
+         Modules_Root & "UseSynonyms.hs",
+         "useSynonyms", "K",
+         Handle);
       Test_Module
         ("module: a module's own lookup uses the Prelude's",
          Modules_Root & "OwnPreludeNames.hs",
@@ -2856,6 +2870,10 @@ package body Leander.Tests.Integration is
       Test_Module_Fails
         ("module: import Prelude () brings in nothing",
          Modules_Root & "bad/BadEmptyPrelude.hs");
+
+      Test_Module_Fails
+        ("module: a synonym hidden from the Prelude is out of scope",
+         Modules_Root & "bad/BadHiddenSynonym.hs");
 
       Test_Module_Fails
         ("module: a qualified Prelude import brings in nothing bare",

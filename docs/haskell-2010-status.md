@@ -71,7 +71,7 @@ Last checked against `f17c29c` (2026-10-09), by running each form through
 | `data`, multiple constructors, args | ✅ | At most 10 arguments per constructor. An 11th overflows a fixed array in `leander-parser-declarations.adb`. |
 | Type parameters (polymorphic data) | ✅ | |
 | `newtype` | ✅ | Compiles to its field with no wrapper; patterns bind the value itself. |
-| Type synonyms (`type`) | 🟡 | Parameterised aliases expand in `To_Core`. The table is process-global, so a synonym is visible in every module regardless of imports. |
+| Type synonyms (`type`) | ✅ | Parameterised aliases expand in `To_Core`. A synonym is a type name of its module, imported and exported like one (#164). |
 | Record syntax (fields, selectors, update) | ✅ | As in Haskell 2010 sections 3.15, 3.17.1 and 4.2.1 (#33): labelled declarations, for `newtype` too, selector functions, construction `C { f = e }` (a field left out is an error if used), update `e { f = e' }` (which may change the type), patterns `C { f = p }` and `C {}`, and record forms of derived `Show` and `Read`. `T(..)` exports and imports a type's labels. Labels may be written qualified, but an update through a qualified-only import fails, because qualified constructor patterns do (#176). Strictness flags are accepted and ignored. |
 | Strictness annotations `!` | ❌ | `data P = P !Int` fails with "expected an atomic expression". |
 | Infix / operator constructors in `data` | ❌ | Prefix constructors only. |
@@ -131,7 +131,7 @@ Last checked against `f17c29c` (2026-10-09), by running each form through
 | `module Name where` header | ✅ | Dotted names. The header names the module; the file base name must match its last component. |
 | Export lists | ✅ | `name`, `(op)`, `T(..)`, `T(C1,C2)`, `C(..)`, `C(m1,m2)`. A name kept back is unreachable even qualified. Types and values are separate namespaces, so `T` alone exports no constructor `T` (#140). `module M` re-export rejected. |
 | `import` declarations | ✅ | Resolved by name: `Data.List` is `Data/List.hs` under the importing file's directory, then each `-i` directory, then the installed module directory. Cycles are reported. |
-| Qualified / `hiding` / `as` / import lists | 🟡 | All enforced, including `T(..)` and `C(..)` expansion. A type named alone imports no constructor of its name; `hiding` it hides both (#144). Qualified operators work in a section (`(M.+)`) but not infix (`a M.+ b`). Fixities, like synonyms, are process-global, so `hiding` does not affect parsing. |
+| Qualified / `hiding` / `as` / import lists | 🟡 | All enforced, including `T(..)` and `C(..)` expansion. A type named alone imports no constructor of its name; `hiding` it hides both (#144). Qualified operators work in a section (`(M.+)`) but not infix (`a M.+ b`). A fixity belongs to its operator and comes only with it, so `hiding` an operator leaves its fixity out too, and a synonym is imported like any type name (#164). |
 | Multiple modules / separate compilation | 🟡 | Several modules load and link together, and each one's values are bound under their canonical names, so two modules may declare the same name and a module may declare a Prelude name (#166). Same-named types and instances still collide (#219), and an ambiguous bare name is not reported (#218). `--precompile` writes a `.skix` for any module, and a module is built from its image while the image matches its source and its imports. An image imports what it uses of other modules by name rather than copying it (#167). |
 | Library modules | 🟡 | Installed beside the Prelude: `Data.Maybe`, `Data.List`, `Data.Char` (ASCII) and `Control.Monad`, each a part of its report module (#213). No `Data.Map`, `Data.Bits` or `Data.Monoid` yet. |
 | Auto-imported Prelude | 🟡 | A synthesised `import Prelude`, so it carries an export list like any module. An explicit `import Prelude ...` replaces it (#163). A local declaration shadows an imported name. Code the compiler generates (`do`, comprehensions, `deriving`, `runIO main`) means the Prelude's names whatever is in scope (#222). |
@@ -207,7 +207,7 @@ These are wrong answers or crashes in forms that are otherwise supported.
 ### Tier 2 — foundational
 
 4. ~~**Nested pattern compilation.**~~ Landed: nested patterns are matched against fresh variables, one step at a time (#109).
-5. ~~**Type synonyms (`type`)** and **`newtype`.**~~ Both landed. Synonyms remain process-global rather than per module.
+5. ~~**Type synonyms (`type`)** and **`newtype`.**~~ Both landed, and synonyms are scoped to their modules (#164).
 6. **Expression type annotations `e :: T`.** Needed to disambiguate and to write idiomatic code; small AST + inference addition.
 
 ### Tier 3 — correctness cliffs (bigger, sequence together)

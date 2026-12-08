@@ -145,13 +145,14 @@ package body Leander.Parser is
    ------------------
 
    procedure Add_Fixity
-     (Operator      : String;
+     (Key           : String;
+      Module        : String;
       Associativity : Natural;
       Priority      : Natural)
    is
    begin
       Leander.Parser.Expressions.Set_Fixity
-        (Operator,
+        (Key, Module,
          Leander.Parser.Expressions.Associativity_Type'Val (Associativity),
          Leander.Parser.Expressions.Priority_Range (Priority));
    end Add_Fixity;
@@ -168,6 +169,7 @@ package body Leander.Parser is
         [for E of Info =>
            Fixity_Entry'
              (Operator      => E.Operator,
+              Module        => E.Module,
               Associativity =>
                 Leander.Parser.Expressions.Associativity_Type'Pos
                   (E.Associativity),

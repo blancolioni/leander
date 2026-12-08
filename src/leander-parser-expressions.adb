@@ -27,6 +27,7 @@ package body Leander.Parser.Expressions is
       record
          Associativity : Associativity_Type := Left;
          Priority      : Priority_Range := 9;
+         Module        : Ada.Strings.Unbounded.Unbounded_String;
       end record;
 
    package Fixity_Maps is
@@ -37,13 +38,22 @@ package body Leander.Parser.Expressions is
         Equivalent_Keys => "=");
 
    Fixities : Fixity_Maps.Map;
-   --  The declared fixities.  An operator with no declaration is infixl 9
-   --  (Haskell 2010, section 4.4.2), but it is not entered here: this
-   --  table is what a module image records as declared.
+   --  The declared fixities, by the key of the operator each is for, and
+   --  with the module that declared it.  An operator with no declaration
+   --  is infixl 9 (Haskell 2010, section 4.4.2), but it is not entered
+   --  here: this table is what a module image records as declared.
 
-   function Fixity_Of (Operator : String) return Fixity_Record
-   is (if Fixities.Contains (Operator) then Fixities.Element (Operator)
-       elsif Operator = ":" then (Right, 5)
+   function Fixity_Key
+     (Context  : Parse_Context'Class;
+      Operator : String)
+      return String;
+   --  The key of the operator the module Context parses means by
+   --  Operator, as written: the one a qualifier names, the one an import
+   --  brought in bare, or else the module's own.
+
+   function Fixity_Of (Key : String) return Fixity_Record
+   is (if Fixities.Contains (Key) then Fixities.Element (Key)
+       elsif Key = ":" then (Right, 5, others => <>)
        else (others => <>));
    --  (:) is built-in syntax and cannot be given a fixity declaration,
    --  but the Report fixes it as infixr 5.
@@ -157,16 +167,25 @@ package body Leander.Parser.Expressions is
    ----------------
 
    procedure Add_Fixity
-     (Operator      : String;
+     (Context       : Parse_Context'Class;
+      Operator      : String;
       Associativity : Associativity_Type;
       Priority      : Priority_Range)
    is
+      use type Leander.Environment.Reference;
+      Env : constant Leander.Environment.Reference := Context.Environment;
+      Key : constant String :=
+              (if Env = null then Operator else Env.Canonical_Name (Operator));
    begin
-      if Fixities.Contains (Operator) then
+      if Fixities.Contains (Key) then
          Warning ("redefinition of operator " & Operator);
-         Fixities.Delete (Operator);
+         Fixities.Delete (Key);
       end if;
-      Fixities.Insert (Operator, (Associativity, Priority));
+      Fixities.Insert
+        (Key,
+         (Associativity, Priority,
+          Ada.Strings.Unbounded.To_Unbounded_String
+            (if Env = null then "" else Env.Name)));
    end Add_Fixity;
 
    -----------------
@@ -174,7 +193,8 @@ package body Leander.Parser.Expressions is
    -----------------
 
    procedure Set_Fixity
-     (Operator      : String;
+     (Key           : String;
+      Module        : String;
       Associativity : Associativity_Type;
       Priority      : Priority_Range)
    is
@@ -185,10 +205,13 @@ package body Leander.Parser.Expressions is
       --  Warning ultimately calls Tok_Line, which requires one -- and
       --  re-declaring the same operator here is expected/normal, not a
       --  source-level mistake worth flagging.
-      if Fixities.Contains (Operator) then
-         Fixities.Delete (Operator);
+      if Fixities.Contains (Key) then
+         Fixities.Delete (Key);
       end if;
-      Fixities.Insert (Operator, (Associativity, Priority));
+      Fixities.Insert
+        (Key,
+         (Associativity, Priority,
+          Ada.Strings.Unbounded.To_Unbounded_String (Module)));
    end Set_Fixity;
 
    -------------------
@@ -211,6 +234,7 @@ package body Leander.Parser.Expressions is
                  (Operator      =>
                     Ada.Strings.Unbounded.To_Unbounded_String
                       (Fixity_Maps.Key (Position)),
+                  Module        => Fixity_Maps.Element (Position).Module,
                   Associativity => Fixity_Maps.Element (Position).Associativity,
                   Priority      => Fixity_Maps.Element (Position).Priority);
                J := J + 1;
@@ -218,6 +242,80 @@ package body Leander.Parser.Expressions is
          end;
       end return;
    end All_Fixities;
+
+   ----------------
+   -- Fixity_Key --
+   ----------------
+
+   function Fixity_Key
+     (Context  : Parse_Context'Class;
+      Operator : String)
+      return String
+   is
+      use type Leander.Environment.Reference;
+      use type Leander.Scopes.Reference;
+      Env : constant Leander.Environment.Reference := Context.Environment;
+
+      function Unqualified return String;
+      --  Operator without its qualifier: what follows the dot after the
+      --  last module name component.
+
+      -----------------
+      -- Unqualified --
+      -----------------
+
+      function Unqualified return String is
+         Start : Positive := Operator'First;
+      begin
+         while Start <= Operator'Last
+           and then Operator (Start) in 'A' .. 'Z'
+         loop
+            for I in Start .. Operator'Last loop
+               if Operator (I) = '.' then
+                  Start := I + 1;
+                  exit;
+               elsif I = Operator'Last then
+                  return Operator;
+               end if;
+            end loop;
+         end loop;
+         return Operator (Start .. Operator'Last);
+      end Unqualified;
+
+   begin
+      if Env = null then
+         return Operator;
+      elsif Leander.Scopes.Is_Qualified (Operator) then
+         if Context.Scope = null then
+            return Operator;
+         end if;
+
+         --  Whatever is wrong with the name is reported where the name
+         --  itself is resolved, not here as well.
+         declare
+            Name, Message : Ada.Strings.Unbounded.Unbounded_String;
+         begin
+            Context.Scope.Resolve
+              (Operator,
+               (if Is_Constructor (Unqualified)
+                then Leander.Scopes.Constructor_Space
+                else Leander.Scopes.Value_Space),
+               Name, Message);
+            return Ada.Strings.Unbounded.To_String (Name);
+         end;
+      end if;
+
+      declare
+         Origin : constant String :=
+                    Env.Origin (Operator, Leander.Environment.Value_Names);
+      begin
+         --  An origin other than the name itself is the one an import
+         --  recorded; otherwise the operator is the module's own, or
+         --  nobody's, and then has no declared fixity.
+         return (if Origin /= Operator then Origin
+                 else Env.Canonical_Name (Operator));
+      end;
+   end Fixity_Key;
 
    --------------------------
    -- At_Atomic_Expression --
@@ -1082,14 +1180,16 @@ package body Leander.Parser.Expressions is
       procedure Push_Operator
         (Op_Name : String)
       is
-         Op_Fixity : constant Fixity_Record := Fixity_Of (Op_Name);
+         Op_Fixity : constant Fixity_Record :=
+                       Fixity_Of (Fixity_Key (Context, Op_Name));
       begin
 
          while not Operator_Stack.Is_Empty loop
             declare
                Top        : constant String :=
                               Operator_Stack.Last_Element;
-               Top_Fixity : constant Fixity_Record := Fixity_Of (Top);
+               Top_Fixity : constant Fixity_Record :=
+                              Fixity_Of (Fixity_Key (Context, Top));
                Pop        : Boolean;
             begin
                Pop :=
