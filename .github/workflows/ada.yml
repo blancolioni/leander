@@ -36,4 +36,13 @@ jobs:
       
     - name: Run tests
       run: ./bin/leander --main=./share/leander/tests/RunTests.hs
+
+    - name: Run the REPL to the end of its input
+      # The REPL reads its input to the end and exits cleanly (#206). The
+      # blank line is skipped, and the last line has no newline.
+      run: |
+        out=$(printf '1 + 1\n\n2 + 3' | ./bin/leander)
+        echo "$out"
+        echo "$out" | grep -qx 'Prelude> 2'
+        echo "$out" | grep -qx 'Prelude> Prelude> 5'
       
