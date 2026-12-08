@@ -2811,6 +2811,57 @@ package body Leander.Tests.Integration is
         ("module: a re-export of a module not imported is rejected",
          Modules_Root & "bad/BadReExport.hs");
 
+      --  An explicit Prelude import replaces the implicit one (#163).
+      Test_Module_Fails
+        ("module: a name hidden from the Prelude is out of scope",
+         Modules_Root & "bad/BadHiddenPrelude.hs");
+
+      Test_Module_Fails
+        ("module: import Prelude () brings in nothing",
+         Modules_Root & "bad/BadEmptyPrelude.hs");
+
+      Test_Module_Fails
+        ("module: a qualified Prelude import brings in nothing bare",
+         Modules_Root & "bad/BadQualifiedPrelude.hs");
+
+      Test_Module_Clean
+        ("module: a module hiding a Prelude name loads cleanly",
+         Modules_Root & "HidesPrelude.hs");
+
+      Test_Module_Clean
+        ("module: a module importing the Prelude qualified loads cleanly",
+         Modules_Root & "QualifiedPrelude.hs");
+
+      Test_Module
+        ("module: hiding a Prelude name leaves the module its own",
+         Modules_Root & "HidesPrelude.hs",
+         "hidesOwn", "K",
+         Handle);
+
+      Test_Module
+        ("module: a hidden Prelude name is still there qualified",
+         Modules_Root & "HidesPrelude.hs",
+         "hidesQualified", "K",
+         Handle);
+
+      Test_Module
+        ("module: Prelude names through a qualified import",
+         Modules_Root & "QualifiedPrelude.hs",
+         "qpSum", "K",
+         Handle);
+
+      Test_Module
+        ("module: list syntax under a qualified Prelude import",
+         Modules_Root & "QualifiedPrelude.hs",
+         "qpList", "K",
+         Handle);
+
+      Test_Module
+        ("module: tuple and unit syntax under a qualified Prelude import",
+         Modules_Root & "QualifiedPrelude.hs",
+         "qpTuple", "K",
+         Handle);
+
       Test_Module_Clean
         ("module: an export list naming imported entities loads cleanly",
          Modules_Root & "ReNamed.hs");
