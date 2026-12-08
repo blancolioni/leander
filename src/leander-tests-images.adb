@@ -107,9 +107,9 @@ package body Leander.Tests.Images is
          end;
          Test ("Prelude.skix: reads back without error", not Caught);
          Test ("Prelude.skix: a known export is bound",
-               not Skit.Is_Undefined (Hr.Lookup ("sum")));
+               not Skit.Is_Undefined (Hr.Lookup ("Prelude.sum")));
          Test ("Prelude.skix: a class-derived export is bound",
-               not Skit.Is_Undefined (Hr.Lookup ("length")));
+               not Skit.Is_Undefined (Hr.Lookup ("Prelude.length")));
          Test ("Prelude.skix: a class annotation was found and decoded",
                Decoded_Class);
          Test ("Prelude.skix: the decoded class has methods",
@@ -427,7 +427,7 @@ package body Leander.Tests.Images is
          --  Decoded by hand rather than through Try_Load_Image, which
          --  only ever runs for the Prelude: what is under test is the
          --  payload itself.
-         if BB.Get_U8 (Bytes, C) = 4 then
+         if BB.Get_U8 (Bytes, C) = 5 then
             --  The source record (#183): its full name, then its size, the
             --  date and the nanoseconds of its modification time.
             Recorded_Name :=

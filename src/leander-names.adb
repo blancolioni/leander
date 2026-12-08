@@ -1,4 +1,6 @@
+with Ada.Containers.Indefinite_Hashed_Maps;
 with Ada.Containers.Indefinite_Vectors;
+with Ada.Strings.Hash;
 
 package body Leander.Names is
 
@@ -9,6 +11,18 @@ package body Leander.Names is
        (Leander_Name, String);
 
    Name_Vector : Name_Vectors.Vector;
+
+   package Name_Maps is
+     new Ada.Containers.Indefinite_Hashed_Maps
+       (Key_Type        => String,
+        Element_Type    => Leander_Name,
+        Hash            => Ada.Strings.Hash,
+        Equivalent_Keys => "=");
+
+   Name_Index : Name_Maps.Map;
+   --  Each name's position in Name_Vector, so that interning one does
+   --  not search them all: canonical names (#166) more than double how
+   --  many there are.
 
    ------------------
    -- Intersection --
@@ -76,13 +90,13 @@ package body Leander.Names is
    ---------------------
 
    function To_Leander_Name (S : String) return Leander_Name is
+      Position : constant Name_Maps.Cursor := Name_Index.Find (S);
    begin
-      for N in 1 .. Name_Vector.Last_Index loop
-         if Name_Vector (N) = S then
-            return N;
-         end if;
-      end loop;
+      if Name_Maps.Has_Element (Position) then
+         return Name_Maps.Element (Position);
+      end if;
       Name_Vector.Append (S);
+      Name_Index.Insert (S, Name_Vector.Last_Index);
       return Name_Vector.Last_Index;
    end To_Leander_Name;
 

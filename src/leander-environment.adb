@@ -107,11 +107,15 @@ package body Leander.Environment is
          Exports_All           : Boolean := True;
          Origins               : Key_Maps;
          Reexports             : Key_Maps;
+         Linked                : Name_Sets.Set;
       end record;
       --  Origins maps a bare key an import inserted to the key its
       --  declaring module's importers hold it under, where they differ.
       --  Reexports maps each name the export list re-exports to the key
       --  this module holds it under (#168).
+      --  Linked holds the names whose tree in Values has been through
+      --  Link_Name already (#166), so that it is renamed once rather than
+      --  every time a handle links it.
       --  Own holds the names this module declares itself, as opposed to
       --  the ones it inherited through an Import. Only a module's own
       --  names are its to export, and only they are renamed when another
@@ -125,14 +129,16 @@ package body Leander.Environment is
 
    function Module_Prefix (Name : Leander.Names.Leander_Name) return String;
    --  The prefix a module puts on its own names when another module
-   --  imports them. Empty for the Prelude, which stays unprefixed so that
-   --  every hardcoded literal ("Y", "#add", "Bool", "True") keeps
-   --  working and existing images stay valid.
+   --  imports them: the module's name, the Prelude's included (#166).
+   --  A hardcoded literal ("Y", "#add", "True") still works, because an
+   --  importer holds every name under its bare key as well, and the
+   --  machine links a name nobody declares exactly as written.
 
    function Is_Prefixable (Name : String) return Boolean;
    --  False for the names that must stay byte-identical wherever they
-   --  appear: built-in syntax, which the parser emits as a literal for
-   --  every list and tuple form, and synthetic names, which
+   --  appear: built-in syntax and the reserved operators, which the
+   --  parser emits as literals; constructor operators, which are compiled
+   --  where they are used; and synthetic names, which
    --  Skit.Compiler.Abstract_Variable matches by string.
 
 
@@ -256,11 +262,16 @@ package body Leander.Environment is
      (This : Instance;
       Name : String)
       return String
-   is (if Module_Prefix (This.Name) = "" or else not Is_Prefixable (Name)
+   is (if not Is_Prefixable (Name)
        then Name
        else Module_Prefix (This.Name) & "." & Name);
 
    overriding function Local_Name
+     (This : Instance;
+      Name : String)
+      return String;
+
+   overriding function Link_Name
      (This : Instance;
       Name : String)
       return String;
@@ -386,9 +397,25 @@ package body Leander.Environment is
    --------------------
 
    function Is_Prefixable (Name : String) return Boolean is
+      subtype Symbol is Character
+        with Static_Predicate =>
+          Symbol in '!' | '#' | '$' | '%' | '&' | '*' | '+' | '.' | '/'
+                  | '<' | '=' | '>' | '?' | '@' | '\' | '^' | '|' | '-'
+                  | '~' | ':';
+      --  The characters of an operator (Haskell 2010, section 2.4).
    begin
       if Name = "" then
          return False;
+      end if;
+
+      --  An operator a module declares is its own as much as a name is
+      --  (#166).  Not the reserved operators, which are syntax, nor one
+      --  that starts with a colon: a constructor operator, which is
+      --  compiled where it is used rather than linked by name.
+      if (for all Ch of Name => Ch in Symbol) then
+         return Name (Name'First) /= ':'
+           and then Name not in ".." | "=" | "\" | "|" | "<-" | "->"
+                              | "@" | "~" | "=>";
       end if;
 
       if Name (Name'First) in '#' | '<' | '$' then
@@ -589,15 +616,33 @@ package body Leander.Environment is
       end if;
    end Local_Name;
 
+   ---------------
+   -- Link_Name --
+   ---------------
+
+   overriding function Link_Name
+     (This : Instance;
+      Name : String)
+      return String
+   is
+   begin
+      if not Is_Prefixable (Name) then
+         return Name;
+      elsif This.Own.Contains (Name) then
+         return This.Canonical_Name (Name);
+      elsif This.Origins (Value_Names).Contains (Name) then
+         return This.Origins (Value_Names).Element (Name);
+      else
+         return Name;
+      end if;
+   end Link_Name;
+
    -------------------
    -- Module_Prefix --
    -------------------
 
-   function Module_Prefix (Name : Leander.Names.Leander_Name) return String is
-      S : constant String := Leander.Names.To_String (Name);
-   begin
-      return (if S = "Prelude" then "" else S);
-   end Module_Prefix;
+   function Module_Prefix (Name : Leander.Names.Leander_Name) return String
+   is (Leander.Names.To_String (Name));
 
    ----------------------
    -- Boot_Environment --
@@ -695,7 +740,7 @@ package body Leander.Environment is
       use type Leander.Core.Bindings.Reference;
       use type Leander.Core.Binding_Groups.Reference;
       L : constant Leander.Names.Leander_Name :=
-            Leander.Names.To_Leander_Name (Name);
+            Leander.Names.To_Leander_Name (This.Local_Name (Name));
    begin
       --  A module loaded from a full-coverage .skix image has no binding
       --  group at all, so the null check is not merely defensive here.
@@ -2094,10 +2139,24 @@ package body Leander.Environment is
       Name : String)
       return Leander.Calculus.Tree
    is
-      L : constant Leander.Names.Leander_Name :=
-            Leander.Names.To_Leander_Name (Name);
+      Local : constant String := This.Local_Name (Name);
+      L     : constant Leander.Names.Leander_Name :=
+                Leander.Names.To_Leander_Name (Local);
+      --  Code refers to a module's own declarations by their link names,
+      --  which are canonical (#166).
 
       function Do_Get return Leander.Calculus.Tree;
+
+      function Link (Ref : String) return String
+      is (This.Link_Name (Ref));
+
+      function Linked
+        (Tree : Leander.Calculus.Tree)
+         return Leander.Calculus.Tree
+      is (Leander.Calculus.Rename_Free (Tree, Link'Access));
+      --  Tree, one of this module's own, with every name it refers to
+      --  replaced by the name the machine binds it under.  What an import
+      --  hands back has been through its own Linked already.
 
       function Is_Mutually_Recursive
         (Binding : Leander.Core.Bindings.Reference)
@@ -2113,6 +2172,10 @@ package body Leander.Environment is
       function Do_Get return Leander.Calculus.Tree is
       begin
          if This.Values.Contains (L) then
+            if not This.Linked.Contains (Local) then
+               This.Values.Replace (L, Linked (This.Values.Element (L)));
+               This.Linked.Include (Local);
+            end if;
             return This.Values.Element (L);
          else
             declare
@@ -2159,8 +2222,9 @@ package body Leander.Environment is
                                     Leander.Core.Expressions.Projection
                                       (Index, Members'Length));
                      begin
-                        This.Values.Insert (L, Tree);
-                        return Tree;
+                        This.Values.Insert (L, Linked (Tree));
+                        This.Linked.Include (Local);
+                        return This.Values.Element (L);
                      end;
                   end;
                else
@@ -2229,8 +2293,9 @@ package body Leander.Environment is
                      if Binding.Is_Explicit and then Binding.Is_Recursive then
                         Tree := Binding.Tie (Tree);
                      end if;
-                     This.Values.Insert (L, Tree);
-                     return Tree;
+                     This.Values.Insert (L, Linked (Tree));
+                     This.Linked.Include (Local);
+                     return This.Values.Element (L);
                   end;
                end if;
             end;
