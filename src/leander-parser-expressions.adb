@@ -363,6 +363,118 @@ package body Leander.Parser.Expressions is
         return Leander.Syntax.Expressions.Reference
         with Pre => At_Expression;
 
+      function Parse_Qualifiers
+        (Element : Leander.Syntax.Expressions.Reference)
+         return Leander.Syntax.Expressions.Reference;
+      --  The qualifiers of a list comprehension, from just after the '|'
+      --  or a ',' to the closing ']', translated as Haskell 2010 section
+      --  3.11 does:
+      --
+      --    [e | True]         = [e]
+      --    [e | b, Q]         = if b then [e | Q] else []
+      --    [e | p <- l, Q]    = let ok p = [e | Q]; ok _ = []
+      --                         in concatMap ok l
+      --    [e | let decls, Q] = let decls in [e | Q]
+      --
+      --  A qualifier is parsed as a do-statement is: a guard is an
+      --  expression statement, a generator a binding statement.
+
+      ----------------------
+      -- Parse_Qualifiers --
+      ----------------------
+
+      function Parse_Qualifiers
+        (Element : Leander.Syntax.Expressions.Reference)
+         return Leander.Syntax.Expressions.Reference
+      is
+         Loc : constant Source.Source_Location := Current_Source_Location;
+      begin
+         if Tok /= Tok_Let and then not At_Expression then
+            Error ("expected a qualifier");
+            raise Parse_Error;
+         end if;
+
+         declare
+            Qualifier : constant Statement_Record :=
+                          Parse_Statement (Context);
+            Nil       : constant Reference := Constructor (Loc, "[]");
+
+            function Rest return Reference;
+
+            ----------
+            -- Rest --
+            ----------
+
+            function Rest return Reference is
+            begin
+               if Tok = Tok_Comma then
+                  Scan;
+                  return Parse_Qualifiers (Element);
+               end if;
+
+               if Tok = Tok_Right_Bracket then
+                  Scan;
+               else
+                  Error ("missing ']'");
+               end if;
+
+               return Syntax.Expressions.Application
+                 (Element.Location,
+                  Syntax.Expressions.Application
+                    (Element.Location,
+                     Constructor (Element.Location, ":"),
+                     Element),
+                  Constructor (Element.Location, "[]"));
+            end Rest;
+
+            Tail : constant Reference := Rest;
+         begin
+            case Qualifier.Class is
+               when Expression_Statement =>
+                  return Make_If
+                    (Qualifier.Location, Qualifier.Expression, Tail, Nil);
+
+               when Let_Statement =>
+                  return Syntax.Expressions.Let
+                    (Qualifier.Location, Qualifier.Bindings, Tail);
+
+               when Binding_Statement =>
+                  if Qualifier.Pattern.Is_Variable then
+                     --  A lambda, as for a do-statement: it keeps the
+                     --  rest monomorphic where it is used.
+                     return Call
+                       ("concatMap",
+                        [Syntax.Expressions.Lambda
+                           (Qualifier.Location, Qualifier.Pattern, Tail),
+                         Qualifier.Value]);
+                  end if;
+
+                  --  An element that does not match the pattern is
+                  --  skipped.  The name is fresh because qualifiers nest.
+                  declare
+                     Ok : constant String :=
+                            Leander.Names.To_String
+                              (Leander.Names.New_Name);
+                     Bs : constant Syntax.Bindings.Reference :=
+                            Syntax.Bindings.Empty (Monomorphic => True);
+                  begin
+                     Bs.Add_Binding
+                       (Qualifier.Location, Ok, [Qualifier.Pattern], Tail);
+                     Bs.Add_Binding
+                       (Qualifier.Location, Ok,
+                        [Syntax.Patterns.Wildcard (Qualifier.Location)],
+                        Nil);
+                     return Syntax.Expressions.Let
+                       (Qualifier.Location, Bs,
+                        Call
+                          ("concatMap",
+                           [Variable (Qualifier.Location, Ok),
+                            Qualifier.Value]));
+                  end;
+            end case;
+         end;
+      end Parse_Qualifiers;
+
       function Parse_Rest_Of_Tuple
         (First : Leander.Syntax.Expressions.Reference)
          return Leander.Syntax.Expressions.Reference;
@@ -378,7 +490,10 @@ package body Leander.Parser.Expressions is
          X   : constant Reference := Parse_Expression (Context);
          XS  : Expression_Lists.List;
       begin
-         if Tok = Tok_Dot_Dot then
+         if Tok = Tok_Vertical_Bar then
+            Scan;
+            return Parse_Qualifiers (X);
+         elsif Tok = Tok_Dot_Dot then
             Scan;
             if Tok = Tok_Right_Bracket then
                Scan;
