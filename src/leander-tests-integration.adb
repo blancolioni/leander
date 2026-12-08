@@ -1674,6 +1674,69 @@ package body Leander.Tests.Integration is
         ("module: an unclosed list comprehension is reported",
          Test_Root & "test_56_comprehension_unclosed.hs");
       Test_Module
+        ("module: an as-pattern",
+         Test_Root & "test_58_as_patterns.hs",
+         "asFocused", "2",
+         Handle);
+      Test_Module
+        ("module: an as-pattern that fails falls through",
+         Test_Root & "test_58_as_patterns.hs",
+         "asUnchanged", "5",
+         Handle);
+      Test_Module
+        ("module: an as-pattern's name is the whole value",
+         Test_Root & "test_58_as_patterns.hs",
+         "asDupLength", "4",
+         Handle);
+      Test_Module
+        ("module: a nested as-pattern",
+         Test_Root & "test_58_as_patterns.hs",
+         "asNestedValue", "4",
+         Handle);
+      Test_Module
+        ("module: an as-pattern in a case",
+         Test_Root & "test_58_as_patterns.hs",
+         "asCase", "5",
+         Handle);
+      Test_Module
+        ("module: an as-pattern in a lambda",
+         Test_Root & "test_58_as_patterns.hs",
+         "asLambda", "7",
+         Handle);
+      Test_Module
+        ("module: an as-pattern of a variable",
+         Test_Root & "test_58_as_patterns.hs",
+         "asVariable", "8",
+         Handle);
+      Test_Module
+        ("module: an as-pattern with a guard",
+         Test_Root & "test_58_as_patterns.hs",
+         "asGuarded", "3",
+         Handle);
+      Test_Module
+        ("module: an as-pattern in a let",
+         Test_Root & "test_58_as_patterns.hs",
+         "asLet", "8",
+         Handle);
+      Test_Module
+        ("module: an as-pattern binding",
+         Test_Root & "test_58_as_patterns.hs",
+         "asBound", "13",
+         Handle);
+      Test_Module
+        ("module: an as-pattern in a generator",
+         Test_Root & "test_58_as_patterns.hs",
+         "asComprehension", "3",
+         Handle);
+      Test_Module
+        ("module: an as-pattern of an as-pattern",
+         Test_Root & "test_58_as_patterns.hs",
+         "asTwice", "9",
+         Handle);
+      Test_Module_Reports
+        ("module: an as-pattern as an expression is reported",
+         Test_Root & "test_58_as_expression.hs");
+      Test_Module
         ("module: superclass: scSameInt",
          Test_Root & "test_33_superclasses.hs",
          "scSameInt", "K",

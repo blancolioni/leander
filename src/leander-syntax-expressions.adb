@@ -1,4 +1,5 @@
 with Leander.Syntax.Expressions.Applications;
+with Leander.Syntax.Expressions.As_Patterns;
 with Leander.Syntax.Expressions.Constructors;
 with Leander.Syntax.Expressions.Lambdas;
 with Leander.Syntax.Expressions.Lets;
@@ -110,6 +111,13 @@ package body Leander.Syntax.Expressions is
       Expr        : Reference)
       return Reference
    is (Lets.Let (Location, Bindings, Expr));
+
+   function As_Pattern
+     (Location : Leander.Source.Source_Location;
+      Name     : String;
+      Inner    : Reference)
+      return Reference
+   is (As_Patterns.As_Pattern (Location, Name, Inner));
 
    function Record_Construction
      (Location    : Leander.Source.Source_Location;

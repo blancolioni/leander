@@ -83,6 +83,10 @@ package body Leander.Parser.Bindings is
             for Arg of P.Constructor_Args loop
                Bind_Variables (Arg);
             end loop;
+         elsif P.Is_As then
+            Bind_Variables
+              (Leander.Syntax.Patterns.Variable (P.Location, P.As_Name));
+            Bind_Variables (P.As_Inner);
          end if;
       end Bind_Variables;
 
@@ -344,7 +348,7 @@ package body Leander.Parser.Bindings is
       declare
          Pat : constant Syntax.Patterns.Reference := First.To_Pattern;
       begin
-         if At_Operator or else Pat.Is_Constructor then
+         if At_Operator or else Pat.Is_Constructor or else Pat.Is_As then
             return Infix_LHS (Pat, Loc);
          elsif not Pat.Is_Variable then
             Error ("syntax error");

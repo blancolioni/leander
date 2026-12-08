@@ -176,6 +176,18 @@ scrutinee:
 The default `xs -> e2` compiles as `\xs. e2`, placed in each
 constructor slot that lacks an explicit pattern.
 
+### As-patterns
+
+An as-pattern `x@p` (Haskell 2010, section 3.17) never reaches the alts
+compiler. The parser reads `x@apat` as an atomic expression that is only
+valid as a pattern. An equation with one is staged
+(`Syntax.Bindings.Guards.Lower`), as one with a nested pattern is: each
+parameter, or nested argument, is already in a variable `v` when it is
+matched, so `x@p` against `v` binds `x = v` around the right-hand side,
+and matches `v` against `p`. A pattern binding such as
+`whole@(first:_) = e` binds `whole` as it binds the pattern's other
+variables.
+
 ## Built-in data types
 
 The prelude environment (`leander-environment-prelude.adb`) defines

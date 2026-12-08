@@ -74,10 +74,13 @@ package body Leander.Syntax.Bindings.Guards is
    -------------
 
    function Is_Flat (Pat : Patterns.Reference) return Boolean
-   is (Pat.Is_Variable or else Pat.Is_Literal
-       or else (for all Arg of Pat.Constructor_Args => Arg.Is_Variable));
+   is (not Pat.Is_As
+       and then (Pat.Is_Variable or else Pat.Is_Literal
+                 or else (for all Arg of Pat.Constructor_Args =>
+                            Arg.Is_Variable)));
    --  Whether Pat is what To_Alts and the alts compiler take: a variable,
-   --  a literal, or a constructor whose arguments are all variables.
+   --  a literal, or a constructor whose arguments are all variables.  An
+   --  as-pattern never is: staging takes it apart.
 
    ---------------
    -- Groupable --
@@ -124,6 +127,8 @@ package body Leander.Syntax.Bindings.Guards is
                      Pats        => E.Pats (2 .. E.Pat_Count),
                      Expr        => E.Expr,
                      Fallthrough => E.Fallthrough));
+            elsif Pat.Is_As then
+               return False;
             else
                declare
                   Key : constant String :=
@@ -284,7 +289,17 @@ package body Leander.Syntax.Bindings.Guards is
             package Check_Vectors is
               new Ada.Containers.Vectors (Positive, Check);
 
+            type Alias is
+               record
+                  Name : Ada.Strings.Unbounded.Unbounded_String;
+                  Var  : Ada.Strings.Unbounded.Unbounded_String;
+               end record;
+
+            package Alias_Vectors is
+              new Ada.Containers.Vectors (Positive, Alias);
+
             Checks  : Check_Vectors.Vector;
+            Aliases : Alias_Vectors.Vector;
             Matched : Expression_Reference := Equation.Expr;
          begin
             if Can_Fail (Equation) then
@@ -308,6 +323,16 @@ package body Leander.Syntax.Bindings.Guards is
                Index : Positive := 1;
             begin
                while Index <= Checks.Last_Index loop
+
+                  --  x@p against v: x is v, and v is matched against p.
+                  while Checks (Index).Pat.Is_As loop
+                     Aliases.Append
+                       (Alias'
+                          (To_Unbounded_String (Checks (Index).Pat.As_Name),
+                           Checks (Index).Var));
+                     Checks (Index).Pat := Checks (Index).Pat.As_Inner;
+                  end loop;
+
                   declare
                      Pat : constant Patterns.Reference := Checks (Index).Pat;
                   begin
@@ -343,6 +368,17 @@ package body Leander.Syntax.Bindings.Guards is
                   Index := Index + 1;
                end loop;
             end;
+
+            --  An as-pattern's name is bound innermost, where every check
+            --  has bound the variable it names.
+            for A of Aliases loop
+               Matched := Let_Be
+                 (Loc, To_String (A.Name),
+                  Expression_Reference
+                    (Leander.Syntax.Expressions.Variable
+                       (Loc, To_String (A.Var))),
+                  Matched);
+            end loop;
 
             --  One column at a time, the first outermost, so that the
             --  variables each binds are in scope for the rest:
