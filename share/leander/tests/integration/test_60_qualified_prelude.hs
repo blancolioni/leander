@@ -38,6 +38,20 @@ qpAll = [P.minBound .. P.maxBound]
 qpGreen :: QpColour
 qpGreen = P.read "QpGreen"
 
+--  The types the machine provides, and the String synonym, named behind
+--  the Prelude's qualifier (#224).
+qpLength :: [P.Char] -> P.Int
+qpLength = P.length
+
+qpTwice :: P.String -> P.String
+qpTwice s = (P.++) s s
+
+qpSameInteger :: P.Integer -> P.Integer
+qpSameInteger x = x
+
+qpSameDouble :: P.Double -> P.Double
+qpSameDouble x = x
+
 main :: IO ()
 main = do
   P.print [(P.*) x 2 | x <- [1 .. 3], P.odd x]
@@ -47,3 +61,4 @@ main = do
   P.print ((P.<) QpRed QpBlue, (P.==) (QpBox 1 QpGreen) (QpBox 1 QpGreen))
   P.print (QpBox 2 QpBlue, qpAll)
   P.print (qpGreen, qpZero 0, qpZero 3)
+  P.print (qpLength "abc", qpTwice "ab")
