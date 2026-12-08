@@ -117,8 +117,11 @@ evaluating `runIO main`:
 runIO :: IO a -> a
 runIO a = case unIO a 1 of
             IOSuccess x w -> seq w x
-            IOFailure e w -> seq w (error (show e))
+            IOFailure e w -> seq w (ioFailure (show e))
 ```
+
+`ioFailure` is `error` marked as an uncaught `IOError`, so that a host
+can tell the two apart (see below).
 
 This:
 
@@ -127,6 +130,37 @@ This:
    — this is critical, as it ensures all side effects actually execute
 3. Returns the result value `x`, or, for an `IOError` nothing caught,
    raises it as a runtime error after the effects before it
+
+## Failures, seen from the host
+
+Whatever a program does, the host embedding Leander gets either a
+result or a failure. `Leander.Try_Evaluate` and `Leander.Try_Execute`
+raise nothing, and return a `Leander.Outcome`. On failure it gives the
+`Failure_Kind`, the message, and, for a failed match, the source
+position:
+
+| Kind | Cause |
+|---|---|
+| `Error_Call` | `error`, or a Prelude function that fails, such as `head []` |
+| `Match_Failure` | no equation, case or lambda alternative matched, or no guard held |
+| `Uncaught_IO_Error` | an `IOError` that nothing caught reached `runIO` |
+| `Step_Limit` | more steps than `Set_Step_Limit` allows |
+| `Out_Of_Memory` | the core is full, or fuller than `Set_Minimum_Free` allows |
+| `Compile_Failure` | the expression did not compile; its errors were reported |
+| `Internal_Error` | anything else, such as a bound foreign function that raised |
+
+After any of these, the handle can evaluate again. `Evaluate` and
+`Execute` raise instead: `Runtime_Error` for the first three, and
+Skit's `Step_Limit_Exceeded` and `Memory_Exhausted` for the limits.
+
+The first three kinds all reach the machine through `#errorRaise`,
+whose message arrives a character at a time through `#errorChar`. A
+failure that is not a call of `error` marks itself ahead of its
+message. The alternatives compiler and `ioFailure` use a code that no
+`Char` has. A failed guard is compiled as a call of `error`, so it
+marks itself with a NUL as its message's first character. As a result,
+a program's own `error` whose message starts with `'\0'` is reported as
+a failed match.
 
 The initial world token is `1`. Each `#primPutChar` call increments
 it, producing a chain of distinct tokens that forces sequential

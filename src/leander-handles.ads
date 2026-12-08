@@ -31,6 +31,24 @@ package Leander.Handles is
      (This : Instance'Class)
       return String;
 
+   function Last_Failure
+     (This : Instance'Class)
+      return Leander.Failure_Kind;
+   --  The kind of the last failure that raised Runtime_Error.
+
+   procedure Set_Step_Limit
+     (This  : Instance'Class;
+      Steps : Skit.Step_Count);
+
+   procedure Set_Minimum_Free
+     (This    : Instance'Class;
+      Percent : Natural)
+     with Pre => Percent <= 100;
+
+   function Steps_Taken
+     (This : Instance'Class)
+      return Skit.Step_Count;
+
    function Infer_Type
      (This       : in out Instance'Class;
       Expression : String)
@@ -170,7 +188,16 @@ private
          IO          : Leander.IO.Reference;
          Error_Text  : Ada.Strings.Unbounded.Unbounded_String;
          --  The message #errorChar is building for #errorRaise.
+         Error_Kind  : Leander.Failure_Kind := Leander.Error_Call;
+         --  The kind of that message, from its mark.
+         Failure     : Leander.Failure_Kind := Leander.Error_Call;
+         --  The kind of the last failure raised.
       end record;
+
+   function Last_Failure
+     (This : Instance'Class)
+      return Leander.Failure_Kind
+   is (This.Failure);
 
    function User_Data
      (This : Instance'Class)

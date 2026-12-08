@@ -1,8 +1,23 @@
-with Leander.Errors;
+with Ada.Exceptions;
+with Ada.Strings.Fixed;
 with Ada.Unchecked_Deallocation;
+
+with Leander.Errors;
 with Leander.Handles;
 
 package body Leander is
+
+   function Failure_Of
+     (This       : Handle'Class;
+      Occurrence : Ada.Exceptions.Exception_Occurrence)
+      return Outcome;
+   --  What a failed evaluation raised, as a failure.
+
+   function Position_Of
+     (Message : String)
+      return Source_Position;
+   --  The position Message starts with, as "file:line:column: ", or
+   --  No_Position.
 
    ------------------
    -- Clear_Errors --
@@ -203,9 +218,102 @@ package body Leander is
      (This      : Handle'Class;
       Statement : String)
    is
+      --  The action's result isn't wanted, but it must come off the stack.
+      Result : constant String :=
+                 This.Evaluate ("runIO (" & Statement & ")");
+      pragma Unreferenced (Result);
    begin
-      This.H.Evaluate ("runIO (" & Statement & ")");
+      null;
    end Execute;
+
+   ----------------
+   -- Failure_Of --
+   ----------------
+
+   function Failure_Of
+     (This       : Handle'Class;
+      Occurrence : Ada.Exceptions.Exception_Occurrence)
+      return Outcome
+   is
+      use Ada.Exceptions;
+      Id      : constant Exception_Id := Exception_Identity (Occurrence);
+      Message : constant String := Exception_Message (Occurrence);
+      Kind    : constant Failure_Kind :=
+                  (if Id = Runtime_Error'Identity
+                   then This.H.Last_Failure
+                   elsif Id = Compile_Error'Identity
+                   then Compile_Failure
+                   elsif Id = Skit.Step_Limit_Exceeded'Identity
+                   then Step_Limit
+                   elsif Id = Skit.Memory_Exhausted'Identity
+                   then Out_Of_Memory
+                   else Internal_Error);
+      Text    : constant String :=
+                  (case Kind is
+                      when Internal_Error =>
+                        Exception_Name (Occurrence)
+                        & (if Message = "" then "" else ": " & Message),
+                      when Step_Limit =>
+                        (if Message = "" then "step limit exceeded"
+                         else Message),
+                      when Out_Of_Memory =>
+                        (if Message = "" then "out of memory"
+                         else Message),
+                      when others =>
+                         Message);
+   begin
+      return (Succeeded => False,
+              Kind      => Kind,
+              Message   => Ada.Strings.Unbounded.To_Unbounded_String (Text),
+              Position  =>
+                (if Kind = Match_Failure then Position_Of (Message)
+                 else No_Position));
+   end Failure_Of;
+
+   -----------------
+   -- Position_Of --
+   -----------------
+
+   function Position_Of
+     (Message : String)
+      return Source_Position
+   is
+      use Ada.Strings.Fixed;
+
+      function Is_Number (Text : String) return Boolean
+      is (Text'Length in 1 .. 9
+          and then (for all Ch of Text => Ch in '0' .. '9'));
+
+      Stop : constant Natural := Index (Message, ": ");
+   begin
+      if Stop = 0 then
+         return No_Position;
+      end if;
+
+      declare
+         Prefix     : String renames Message (Message'First .. Stop - 1);
+         Col_Colon  : constant Natural :=
+                        Index (Prefix, ":", Ada.Strings.Backward);
+         Line_Colon : constant Natural :=
+                        (if Col_Colon <= Prefix'First then 0
+                         else Index (Prefix (Prefix'First .. Col_Colon - 1),
+                                     ":", Ada.Strings.Backward));
+      begin
+         if Line_Colon <= Prefix'First
+           or else not Is_Number (Prefix (Line_Colon + 1 .. Col_Colon - 1))
+           or else not Is_Number (Prefix (Col_Colon + 1 .. Prefix'Last))
+         then
+            return No_Position;
+         end if;
+
+         return (File   => Ada.Strings.Unbounded.To_Unbounded_String
+                             (Prefix (Prefix'First .. Line_Colon - 1)),
+                 Line   => Natural'Value
+                             (Prefix (Line_Colon + 1 .. Col_Colon - 1)),
+                 Column => Natural'Value
+                             (Prefix (Col_Colon + 1 .. Prefix'Last)));
+      end;
+   end Position_Of;
 
    -----------------
    -- Load_Module --
@@ -229,6 +337,30 @@ package body Leander is
    begin
       This.H.Report;
    end Report;
+
+   ----------------------
+   -- Set_Minimum_Free --
+   ----------------------
+
+   procedure Set_Minimum_Free
+     (This    : Handle'Class;
+      Percent : Natural)
+   is
+   begin
+      This.H.Set_Minimum_Free (Percent);
+   end Set_Minimum_Free;
+
+   --------------------
+   -- Set_Step_Limit --
+   --------------------
+
+   procedure Set_Step_Limit
+     (This  : Handle'Class;
+      Steps : Step_Count)
+   is
+   begin
+      This.H.Set_Step_Limit (Skit.Step_Count (Steps));
+   end Set_Step_Limit;
 
    --------------
    -- Set_Slot --
@@ -268,5 +400,42 @@ package body Leander is
    begin
       This.H.Set_Slot (Slot, Value);
    end Set_Slot;
+
+   -----------------
+   -- Steps_Taken --
+   -----------------
+
+   function Steps_Taken
+     (This : Handle'Class)
+      return Step_Count
+   is (Step_Count (This.H.Steps_Taken));
+
+   ------------------
+   -- Try_Evaluate --
+   ------------------
+
+   function Try_Evaluate
+     (This       : Handle'Class;
+      Expression : String)
+      return Outcome
+   is
+   begin
+      return (Succeeded => True,
+              Value     => Ada.Strings.Unbounded.To_Unbounded_String
+                             (This.Evaluate (Expression)));
+   exception
+      when E : others =>
+         return Failure_Of (This, E);
+   end Try_Evaluate;
+
+   -----------------
+   -- Try_Execute --
+   -----------------
+
+   function Try_Execute
+     (This      : Handle'Class;
+      Statement : String)
+      return Outcome
+   is (This.Try_Evaluate ("runIO (" & Statement & ")"));
 
 end Leander;

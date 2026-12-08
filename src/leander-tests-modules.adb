@@ -269,6 +269,7 @@ package body Leander.Tests.Modules is
                    & "|isDecDigit|asciiTab"  --  Show Char helpers
                    & "|bindIO|returnIO"  --  IO's Monad methods
                    & "|IOResult|IOSuccess|IOFailure|unIO"  --  IO's result
+                   & "|ioFailure"        --  runIO, for an uncaught IOError
                    & "|IOErrorKind|IOUserError|MkIOError"  --  abstract IOError
                    & "|IOEOFError|IONoSuchThing|IOPermission"
                    --  Handles, which System.IO has in the Report

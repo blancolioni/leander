@@ -168,10 +168,13 @@ package body Leander.Core.Alts.Compiler is
 
    function Raise_Error (Message : String) return Leander.Calculus.Tree is
       use Leander.Calculus;
-      Chars : Tree := Number (0);
+      Chars : Tree :=
+                Apply (Apply (Symbol ("#errorChar"),
+                              Number (Match_Failure_Mark)),
+                       Number (0));
    begin
       --  #errorChar's arguments are strict, so the innermost call -- the
-      --  first character -- is the first to run.
+      --  mark, then the first character -- is the first to run.
       for Ch of Message loop
          Chars :=
            Apply

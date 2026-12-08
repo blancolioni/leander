@@ -42,7 +42,10 @@ package body Leander.Syntax.Bindings.Guards is
          (Leander.Syntax.Expressions.Application
             (Loc,
              Leander.Syntax.Expressions.Variable (Loc, "error"),
-             Leander.Syntax.Expressions.String_Literal (Loc, Message))));
+             Leander.Syntax.Expressions.String_Literal
+               (Loc,
+                --  The NUL marks a failed match for the host (#194).
+                Character'Val (0) & Source.Show (Loc) & ": " & Message))));
 
    ------------
    -- Let_Be --
