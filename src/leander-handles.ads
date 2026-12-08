@@ -1,5 +1,6 @@
 private with Ada.Strings.Unbounded;
 private with Leander.Environment;
+with Leander.Errors;
 with Leander.IO;
 with Leander.Parser;
 with Skit;
@@ -35,6 +36,28 @@ package Leander.Handles is
      (This : Instance'Class)
       return Leander.Failure_Kind;
    --  The kind of the last failure that raised Runtime_Error.
+
+   function Echo
+     (This : Instance'Class)
+      return Boolean;
+
+   procedure Set_Echo
+     (This : in out Instance'Class;
+      Echo : Boolean);
+
+   function Diagnostics
+     (This : Instance'Class)
+      return Leander.Errors.Diagnostic_Vectors.Vector;
+
+   procedure Set_Diagnostics
+     (This  : in out Instance'Class;
+      Items : Leander.Errors.Diagnostic_Vectors.Vector);
+
+   procedure Add_Diagnostic
+     (This : in out Instance'Class;
+      Item : Leander.Diagnostic);
+   --  After the operation that reported the rest, and written to standard
+   --  error if This echoes diagnostics.
 
    procedure Set_Step_Limit
      (This  : Instance'Class;
@@ -192,7 +215,20 @@ private
          --  The kind of that message, from its mark.
          Failure     : Leander.Failure_Kind := Leander.Error_Call;
          --  The kind of the last failure raised.
+         Echo        : Boolean := True;
+         Reported    : Leander.Errors.Diagnostic_Vectors.Vector;
+         --  What the last operation reported.
       end record;
+
+   function Echo
+     (This : Instance'Class)
+      return Boolean
+   is (This.Echo);
+
+   function Diagnostics
+     (This : Instance'Class)
+      return Leander.Errors.Diagnostic_Vectors.Vector
+   is (This.Reported);
 
    function Last_Failure
      (This : Instance'Class)

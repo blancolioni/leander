@@ -334,8 +334,7 @@ package body Leander.Handles is
          --  is nothing for the machine to run: the caller has to be told,
          --  or it evaluates an empty stack (issue #117).
          if not Result.OK then
-            Ada.Text_IO.Put_Line
-              (Ada.Text_IO.Standard_Error, Result.Error_Message);
+            --  Reported where it was found.
             raise Leander.Compile_Error with Result.Error_Message;
          elsif Result.Rejected then
             --  Already reported, where it was found.
@@ -405,7 +404,9 @@ package body Leander.Handles is
                       Slots       => <>,
                       Error_Text  => <>,
                       Error_Kind  => <>,
-                      Failure     => <>);
+                      Failure     => <>,
+                      Echo        => <>,
+                      Reported    => <>);
       Full_Coverage : Boolean;
    begin
       This.Skit_Handle :=
@@ -637,10 +638,11 @@ package body Leander.Handles is
                   --  ADR 0002's "Serialize may fail; the referencing
                   --  binding is demoted to an error, the rest proceeds."
                   when others =>
-                     Ada.Text_IO.Put_Line
-                       (Ada.Text_IO.Standard_Error,
+                     Leander.Errors.Report
+                       ("", 0, 0,
                         "Dump_Module: skipping """ & Name
-                        & """, failed to compile");
+                        & """, failed to compile",
+                        Is_Warning => True);
                end;
             end if;
          end;
@@ -901,6 +903,46 @@ package body Leander.Handles is
       return This.Skit_Handle.Image
         (This.Skit_Handle.Pop);
    end Pop;
+
+   --------------------
+   -- Add_Diagnostic --
+   --------------------
+
+   procedure Add_Diagnostic
+     (This : in out Instance'Class;
+      Item : Leander.Diagnostic)
+   is
+   begin
+      This.Reported.Append (Item);
+      if This.Echo then
+         Ada.Text_IO.Put_Line
+           (Ada.Text_IO.Standard_Error, Leander.Errors.Image (Item));
+      end if;
+   end Add_Diagnostic;
+
+   ---------------------
+   -- Set_Diagnostics --
+   ---------------------
+
+   procedure Set_Diagnostics
+     (This  : in out Instance'Class;
+      Items : Leander.Errors.Diagnostic_Vectors.Vector)
+   is
+   begin
+      This.Reported := Items;
+   end Set_Diagnostics;
+
+   --------------
+   -- Set_Echo --
+   --------------
+
+   procedure Set_Echo
+     (This : in out Instance'Class;
+      Echo : Boolean)
+   is
+   begin
+      This.Echo := Echo;
+   end Set_Echo;
 
    ----------------------
    -- Set_Minimum_Free --

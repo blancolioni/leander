@@ -226,6 +226,7 @@ package body Leander.Parser is
       Full : constant String := Ada.Directories.Full_Name (Path);
       Name : Ada.Strings.Unbounded.Unbounded_String;
       Env  : Leander.Environment.Reference;
+      Errors_Before : constant Natural := Leander.Errors.Error_Count;
    begin
       if Loaded_Path_Map.Contains (Full) then
          return Loaded_Path_Map (Full);
@@ -300,6 +301,15 @@ package body Leander.Parser is
          Loaded_Path_Map.Insert (Full, Env);
          Close;
          Env.Elaborate;
+
+         --  A module that failed, or that imports one that failed, is not
+         --  kept: loading it again compiles it again, and reports again,
+         --  rather than return the broken module as if it had loaded
+         --  (#194).
+         if Leander.Errors.Error_Count /= Errors_Before then
+            Loaded_Module_Map.Delete (Module);
+            Loaded_Path_Map.Delete (Full);
+         end if;
          return Env;
       end;
    end Load_Module;

@@ -43,13 +43,21 @@ package body Leander.Repl is
                declare
                   use Ada.Strings.Unbounded;
                   T      : constant String := Handle.Infer_Type (Line);
+                  Typed  : constant Boolean :=
+                             not Leander.Has_Errors (Handle.Diagnostics);
                   Is_IO  : constant Boolean :=
                              Ada.Strings.Fixed.Index (T, "IO") > 0;
                   Result : constant Leander.Outcome :=
-                             Handle.Try_Execute
-                               (if Is_IO then Line
-                                else "print (" & Line & ")");
+                             (if not Typed
+                              then (Succeeded => False,
+                                    Kind      => Leander.Compile_Failure,
+                                    others    => <>)
+                              else Handle.Try_Execute
+                                (if Is_IO then Line
+                                 else "print (" & Line & ")"));
                begin
+                  --  A line that doesn't type-check has been reported, and
+                  --  isn't compiled again to report it twice.
                   if Result.Succeeded then
                      if Is_IO and then T /= "IO ()" then
                         Put_Line (To_String (Result.Value));

@@ -2,7 +2,8 @@ with Ada.Containers.Indefinite_Hashed_Maps;
 with Ada.Containers.Indefinite_Vectors;
 with Ada.Directories;
 with Ada.Strings.Hash;
-with Ada.Text_IO;
+
+with Leander.Errors;
 
 package body Leander.Source is
 
@@ -55,10 +56,14 @@ package body Leander.Source is
      (This    : Has_Source_Location'Class;
       Message : String)
    is
+      Where : constant Source_Location := This.Location;
    begin
-      Ada.Text_IO.Put_Line
-        (Ada.Text_IO.Standard_Error,
-         This.Show_Location & ": " & Message);
+      if Where.File = 0 then
+         Leander.Errors.Report ("", 0, 0, Message);
+      else
+         Leander.Errors.Report
+           (Full_File_Name (Where), Where.Line, Where.Col, Message);
+      end if;
    end Error;
 
    --------------------

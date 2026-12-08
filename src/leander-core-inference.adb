@@ -1,5 +1,3 @@
-with Ada.Text_IO;
-
 with Leander.Core.Types.Unification;
 with Leander.Errors;
 with Leander.Names;
@@ -20,13 +18,12 @@ package body Leander.Core.Inference is
       if This.OK then
          This.Error (Context);
       else
+         --  Not reported: it only says where the failure, reported
+         --  already, was found in the Core it compiled to.
          This.Error_Message :=
            Leander.Names.To_Leander_Name
              (To_String (This.Error_Message) & Character'Val (10)
               & Context);
-         Ada.Text_IO.Put_Line
-           (Ada.Text_IO.Standard_Error,
-            Context);
       end if;
    end Add_Error_Context;
 
@@ -147,9 +144,22 @@ package body Leander.Core.Inference is
    begin
       This.Success := False;
       This.Error_Message := Leander.Names.To_Leander_Name (Message);
-      Ada.Text_IO.Put_Line
-        (Ada.Text_IO.Standard_Error,
-         Message);
+      Leander.Errors.Report ("", 0, 0, Message);
+   end Error;
+
+   -----------
+   -- Error --
+   -----------
+
+   procedure Error
+     (This    : in out Inference_Context'Class;
+      Where   : Leander.Source.Has_Source_Location'Class;
+      Message : String)
+   is
+   begin
+      This.Success := False;
+      This.Error_Message := Leander.Names.To_Leander_Name (Message);
+      Where.Error (Message);
    end Error;
 
    ------------

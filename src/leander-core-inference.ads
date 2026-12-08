@@ -7,6 +7,7 @@ with Leander.Core.Type_Env;
 private with Leander.Core.Typeable.Maps;
 with Leander.Core.Typeable;
 with Leander.Core.Types;
+with Leander.Source;
 
 package Leander.Core.Inference is
 
@@ -121,6 +122,13 @@ package Leander.Core.Inference is
    procedure Error
      (This    : in out Inference_Context'Class;
       Message : String);
+   --  Fail This, and report Message with no position.
+
+   procedure Error
+     (This    : in out Inference_Context'Class;
+      Where   : Leander.Source.Has_Source_Location'Class;
+      Message : String);
+   --  Fail This, and report Message at Where.
 
    procedure Add_Error_Context
      (This    : in out Inference_Context'Class;

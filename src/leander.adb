@@ -1,4 +1,5 @@
 with Ada.Exceptions;
+with Ada.Finalization;
 with Ada.Strings.Fixed;
 with Ada.Unchecked_Deallocation;
 
@@ -6,6 +7,15 @@ with Leander.Errors;
 with Leander.Handles;
 
 package body Leander is
+
+   type Collection (H : Handle_Reference) is
+     new Ada.Finalization.Limited_Controlled with null record;
+   --  While one exists, what is reported is collected for H's
+   --  Diagnostics. Each operation declares one first, so that it covers
+   --  all of the operation, however it ends.
+
+   overriding procedure Initialize (This : in out Collection);
+   overriding procedure Finalize (This : in out Collection);
 
    function Failure_Of
      (This       : Handle'Class;
@@ -18,6 +28,26 @@ package body Leander is
       return Source_Position;
    --  The position Message starts with, as "file:line:column: ", or
    --  No_Position.
+
+   --------------
+   -- Finalize --
+   --------------
+
+   overriding procedure Finalize (This : in out Collection) is
+   begin
+      if Leander.Errors.Stop_Collecting then
+         This.H.Set_Diagnostics (Leander.Errors.Collected);
+      end if;
+   end Finalize;
+
+   ----------------
+   -- Initialize --
+   ----------------
+
+   overriding procedure Initialize (This : in out Collection) is
+   begin
+      Leander.Errors.Start_Collecting (This.H.Echo);
+   end Initialize;
 
    ------------------
    -- Clear_Errors --
@@ -62,7 +92,12 @@ package body Leander is
      (This       : Handle'Class;
       Expression : String)
       return String
-   is (This.H.Infer_Type (Expression));
+   is
+      Reports : Collection (This.H);
+      pragma Unreferenced (Reports);
+   begin
+      return This.H.Infer_Type (Expression);
+   end Infer_Type;
 
    function User_Data
      (This : Handle'Class)
@@ -143,6 +178,8 @@ package body Leander is
       Expression : String)
       return String
    is
+      Reports : Collection (This.H);
+      pragma Unreferenced (Reports);
    begin
       This.H.Compile (Expression);
       return This.H.Pop;
@@ -185,6 +222,8 @@ package body Leander is
       Expression : String)
       return String
    is
+      Reports : Collection (This.H);
+      pragma Unreferenced (Reports);
    begin
       This.H.Evaluate (Expression);
       return This.H.Pop;
@@ -323,9 +362,73 @@ package body Leander is
      (This : Handle'Class;
       Path : String)
    is
+      Reports : Collection (This.H);
+      pragma Unreferenced (Reports);
    begin
       This.H.Load_Module (Path);
    end Load_Module;
+
+   ----------
+   -- Load --
+   ----------
+
+   function Load
+     (This : Handle'Class;
+      Path : String)
+      return Diagnostic_Array
+   is
+   begin
+      begin
+         This.Load_Module (Path);
+      exception
+         when E : others =>
+            This.H.Add_Diagnostic
+              ((Position   => No_Position,
+                Message    =>
+                  Ada.Strings.Unbounded.To_Unbounded_String
+                    (Ada.Exceptions.Exception_Name (E) & ": "
+                     & Ada.Exceptions.Exception_Message (E)),
+                Is_Warning => False));
+      end;
+      return This.Diagnostics;
+   end Load;
+
+   -----------------
+   -- Diagnostics --
+   -----------------
+
+   function Diagnostics
+     (This : Handle'Class)
+      return Diagnostic_Array
+   is
+      Items : constant Leander.Errors.Diagnostic_Vectors.Vector :=
+                This.H.Diagnostics;
+   begin
+      return Result : Diagnostic_Array (1 .. Natural (Items.Length)) do
+         for I in Result'Range loop
+            Result (I) := Items (I);
+         end loop;
+      end return;
+   end Diagnostics;
+
+   -----------
+   -- Image --
+   -----------
+
+   function Image (Item : Diagnostic) return String
+   is (Leander.Errors.Image (Item));
+
+   --------------
+   -- Set_Echo --
+   --------------
+
+   procedure Set_Echo
+     (This : Handle'Class;
+      Echo : Boolean)
+   is
+   begin
+      This.H.Set_Echo (Echo);
+   end Set_Echo;
 
    ------------
    -- Report --

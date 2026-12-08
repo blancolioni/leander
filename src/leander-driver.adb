@@ -72,11 +72,9 @@ begin
       declare
          H : Leander.Handle := Leander.Create (Core_Size);
       begin
-         H.Load_Module (Command_Line.Main);
-
          --  A module that was reported as wrong is not run: its main may
          --  not even have been parsed (issue #113).
-         if Leander.Had_Errors then
+         if Leander.Has_Errors (H.Load (Command_Line.Main)) then
             Ada.Command_Line.Set_Exit_Status (Ada.Command_Line.Failure);
          else
             H.Execute ("main");

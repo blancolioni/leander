@@ -71,8 +71,11 @@ package body Leander.Core.Expressions.Inference is
          return Context.Binding (Expr);
       exception
          when others =>
-            Expr.Error ("binding not found: " & Expr.Show);
-            Context.Error ("binding not found: " & Expr.Show);
+            --  With the context failed already, there is no binding
+            --  because of the failure reported then.
+            if Context.OK then
+               Context.Error (Expr.all, "binding not found: " & Expr.Show);
+            end if;
             raise;
       end Binding;
 
@@ -94,11 +97,8 @@ package body Leander.Core.Expressions.Inference is
                               (Leander.Names.Leander_Name (E.Var_Id));
                begin
                   if Sigma = null then
-                     E.Error ("unbound variable: "
-                              & To_String (E.Var_Id));
                      Context.Error
-                       ("unbound variable: "
-                        & To_String (E.Var_Id));
+                       (E.all, "unbound variable: " & To_String (E.Var_Id));
                      return Substitutions.Empty;
                   else
                      declare
@@ -119,8 +119,7 @@ package body Leander.Core.Expressions.Inference is
                begin
                   if Sigma = null then
                      Context.Error
-                       ("unbound constructor: "
-                        & To_String (E.Con_Id));
+                       (E.all, "unbound constructor: " & To_String (E.Con_Id));
                      return Substitutions.Empty;
                   else
                      declare
@@ -176,8 +175,7 @@ package body Leander.Core.Expressions.Inference is
                         Bind (E, Tv.Apply (S3));
                         return S3.Compose (S2).Compose (S1);
                      else
-                        E.Error
-                          ("unification failed: " & Context.Error_Message);
+                        --  A failure in E.Left or E.Right, reported there.
                         Context.Add_Error_Context
                           ("in " & E.Show);
                         return Substitutions.Empty;
@@ -220,8 +218,12 @@ package body Leander.Core.Expressions.Inference is
 
       exception
          when Ex : others =>
-            Context.Error
-              (Ada.Exceptions.Exception_Message (Ex));
+            --  With the context failed already, this failure follows from
+            --  the one reported then.
+            if Context.OK then
+               Context.Error
+                 (E.all, Ada.Exceptions.Exception_Message (Ex));
+            end if;
             Context.Add_Error_Context
               ("in " & E.Show);
             return Substitutions.Empty;

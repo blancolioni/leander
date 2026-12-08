@@ -149,11 +149,53 @@ package Leander is
      (This : Handle'Class;
       Path : String);
 
+   type Diagnostic is
+      record
+         Position   : Source_Position;
+         Message    : Ada.Strings.Unbounded.Unbounded_String;
+         Is_Warning : Boolean := False;
+      end record;
+   --  Something Leander reports about a program: an error, unless it is a
+   --  warning. Position.Line is 0 when it has no position.
+
+   type Diagnostic_Array is array (Positive range <>) of Diagnostic;
+
+   function Image (Item : Diagnostic) return String;
+   --  "file:line:column: message", as Leander writes it to standard
+   --  error, with the file's simple name.
+
+   function Has_Errors (Items : Diagnostic_Array) return Boolean
+   is (for some Item of Items => not Item.Is_Warning);
+
+   function Load
+     (This : Handle'Class;
+      Path : String)
+      return Diagnostic_Array;
+   --  Load the module at Path, as Load_Module does, and return what was
+   --  reported, each diagnostic once. Raises nothing: a module that can't
+   --  be loaded at all is one more error. Use the module only if
+   --  Has_Errors is false.
+
+   function Diagnostics
+     (This : Handle'Class)
+      return Diagnostic_Array;
+   --  What This reported during its last Load, Load_Module, Compile,
+   --  Evaluate, Execute or Infer_Type, or Try_ form: for a
+   --  Compile_Failure, why it failed.
+
+   procedure Set_Echo
+     (This : Handle'Class;
+      Echo : Boolean);
+   --  Whether This also writes each diagnostic to standard error as it is
+   --  found, as it does by default. A host that shows diagnostics its own
+   --  way turns this off.
+
    procedure Clear_Errors;
    function Had_Errors return Boolean;
    --  Whether anything has been reported since the last Clear_Errors,
-   --  with a source position or without one. Sticky and process-global,
-   --  so clearing before each load is not optional.
+   --  with a source position or without one, by any handle. Sticky and
+   --  process-global, so clearing before each load is not optional. Load
+   --  and Has_Errors answer the same question for one handle.
 
    procedure Dump_Module
      (This        : Handle'Class;
