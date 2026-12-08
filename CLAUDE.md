@@ -73,7 +73,7 @@ Full details in [share/leander/docs/type-inference.md](share/leander/docs/type-i
 
 ## Modules
 
-A module is named by its own header, which may be dotted; `import Data.List` resolves to `Data/List.hs` under the importing file's directory, then each `-i` directory, then [share/leander/modules/](share/leander/modules/). Scope and linkage are deliberately separate: an import or export list decides what a module may *write*, never what a compiled binding may *reach*. It works by naming rather than filtering — a module's own declarations arrive in an importer as `Shapes.area`, and additionally as `area` only when the declaration makes them visible. The Prelude is unprefixed.
+A module is named by its own header, which may be dotted; `import Data.List` resolves to `Data/List.hs` under the importing file's directory, then each `-i` directory, then [share/leander/modules/](share/leander/modules/). Scope and linkage are deliberately separate: an import or export list decides what a module may *write*, never what a compiled binding may *reach*. It works by naming rather than filtering — a module's own declarations arrive in an importer as `Shapes.area`, and additionally as `area` only when the declaration makes them visible. The Prelude is prefixed like any other module. The machine binds every value under its canonical name (`Prelude.map`, `Shapes.area`), so two modules' declarations of one name stay apart.
 
 Full details in [share/leander/docs/modules.md](share/leander/docs/modules.md).
 

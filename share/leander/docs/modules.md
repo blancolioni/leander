@@ -33,24 +33,29 @@ matches it by its own name, as record syntax already did.
 A module's own declarations keep their bare names *inside that module*.
 They are renamed when another module imports them:
 
-| Written in `Shapes` | Key in `Shapes` | Key in a module that imports it |
+| Written in | Key there | Key in a module that imports it |
 |---|---|---|
-| `area` | `area` | `Shapes.area` |
-| `Square` | `Square` | `Shapes.Square` |
+| `Shapes`: `area` | `area` | `Shapes.area` |
+| `Shapes`: `Square` | `Square` | `Shapes.Square` |
+| `Prelude`: `map` | `map` | `Prelude.map` |
+
+An importer holds each name under its bare key as well, when the import
+makes it visible, so `map` is `map` in every module that does not
+declare its own. The Prelude is prefixed like any other module (#166).
 
 Three kinds of name are never prefixed:
 
-- **The Prelude.** Its prefix is the empty string, so `map` is `map`
-  everywhere. This keeps every hardcoded literal in the Ada source
-  working — `"Y"`, `"#add"`, `"Bool"`, `"True"` — and keeps existing
-  `.skix` images valid.
-- **Built-in syntax**: `[]`, `:`, `()`, `(,)`, `->`. The parser emits
-  these as literals for every list and tuple form, so they are in scope
-  everywhere and no export list mentions them. Real Haskell's Prelude
-  does not list them either, for the same reason.
-- **Synthetic names**: anything starting `#`, `<`, `$`, or `default:`.
-  `Skit.Compiler.Abstract_Variable` matches dictionary lambdas *by
-  string*, so binder and reference must stay byte-identical.
+- **Built-in syntax**: `[]`, `:`, `()`, `(,)`, `->`, and the reserved
+  operators (`..`, `=`, `\`, `|`, `<-`, `@`, `~`, `=>`). The parser
+  emits these as literals for every list and tuple form, so they are in
+  scope everywhere and no export list mentions them. Real Haskell's
+  Prelude does not list them either, for the same reason.
+- **Constructor operators**, which start with `:`. A constructor is
+  compiled where it is used, never linked by name.
+- **Synthetic names**: anything starting `#`, `<` or `$` that is not an
+  operator, or `default:`. `Skit.Compiler.Abstract_Variable` matches
+  dictionary lambdas *by string*, so binder and reference must stay
+  byte-identical.
 
 Renaming at the import boundary rather than at the declaration site is
 what avoids a forward-reference problem. At a use site, a top-level name
@@ -60,10 +65,39 @@ by `Parse_Atomic_Pattern`, which is `Parse_Atomic_Expression` plus
 `To_Pattern`. Rewriting names at use sites therefore rewrites binders too.
 Since a module's own names never change, the question never arises.
 
-The consequence is that two modules loaded into one handle still share a
-namespace for their own top-level names. Fixing that means resolving names
-after the whole module is parsed, which is a renamer rather than a scope
-table.
+### Link names
+
+Keys say what a module may write. What the machine binds a value under
+is its *link name*, and that is always its declaring module's canonical
+name: `Shapes.area`, `Prelude.map` (#166). Compiled code refers to a
+top-level value by the key written, which is often bare, so every tree a
+module hands out goes through `Calculus.Rename_Free` with
+`Environment.Link_Name`:
+
+- a name the module declares becomes its own canonical name;
+- a bare name an import brought in becomes its origin, the key its
+  declaring module's importers hold it under, which `Import` records;
+- anything else passes through: a name that is canonical already,
+  built-in syntax, and synthetic names.
+
+Only free references are renamed, and a free reference is never a
+lambda, `let` or `where` binding, so a local that shadows a top-level
+name keeps its meaning. This is the renamer a use site cannot be: by the
+time a binding is compiled, its module has been parsed whole.
+
+The renaming is done in two places:
+
+- `Get_Bound_Calculus`, for whatever a module's environment hands out:
+  its bindings, and the dictionaries, selectors and defaults elaboration
+  stored;
+- `Handles.Compile`, for an expression evaluated in a module.
+
+`Get_Bound_Calculus` and `Variable_Binding_Exists` take a module's own
+names in canonical form, and route any other module's through the
+imports by `Local_Name`. So two modules in one handle each reach their
+own `helper`, and a module that declares its own `lookup` reaches the
+Prelude's as `Prelude.lookup`. A `.skix` image exports link names, and
+loading one types each under its `Local_Name` (meta version 5).
 
 ## Import resolution
 
@@ -119,12 +153,8 @@ Prelude's own definitions.
 
 The Prelude declares `isSpace`, `isAlpha` and `isAlphaNum` for `words`
 and `lex`, and withholds them from its export list, because the report
-puts them in `Data.Char`. So `Data.Char` declares them itself. Until a
-module's names are kept apart from the Prelude's (#166), a declaration
-with a Prelude name shares the Prelude's key, so these three must stay
-identical to the Prelude's. The same goes for a user module that
-declares one of the library's names: it can collide with the library's
-in the same handle.
+puts them in `Data.Char`. So `Data.Char` declares them itself, and
+`Data.Char.isSpace` is bound apart from the Prelude's `isSpace`.
 
 Loading one module partway through another is safe — the lexer keeps its
 token state per open file — but `Parse_Context` has a single mutable
@@ -318,6 +348,14 @@ a module writes its own, so `import Prelude ()` cannot restrict it.
 
 ## Known limits
 
+- Syntax the parser expands — `do`, list comprehensions, enumerations,
+  literal patterns, `deriving` — refers to Prelude names bare
+  (`>>=`, `concatMap`, `enumFromTo`, `==`). In a module that declares
+  its own `>>=`, those reach that one; Haskell 2010 says they mean the
+  Prelude's, whatever is in scope.
+- Two types, classes or instances with the same name in two modules are
+  still one (#219), and a bare name two imports bring in is not
+  reported as ambiguous (#218).
 - The scope table keeps one module per alias, the first imported under
   it. So with `import B as M` and `import C as M`, both `M.x` and
   `module M` mean B only.

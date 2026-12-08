@@ -55,7 +55,7 @@ package body Leander.Handles is
    Synonym_Prefix  : constant String := "synonym:";
    Meta_Prefix     : constant String := "__leander_meta__:";
 
-   Meta_Version : constant := 4;
+   Meta_Version : constant := 5;
    --  1: a bare version byte, meaning only "this image covers everything".
    --  2: that byte followed by the module's export state.
    --  3: as 2, with the export list split into its type names and its
@@ -344,8 +344,12 @@ package body Leander.Handles is
             Result.Update_Type (Core);
 
             declare
+               function Link (Name : String) return String
+               is (This.Env.Link_Name (Name));
+
                Tree          : constant Leander.Calculus.Tree :=
-                                 Core.To_Calculus (Result, This.Env);
+                 Leander.Calculus.Rename_Free
+                   (Core.To_Calculus (Result, This.Env), Link'Access);
                Term          : constant Skit.Terms.Term :=
                  Leander.Calculus.Compile (Tree);
                Compiled_Term : constant Skit.Terms.Term :=
@@ -565,7 +569,8 @@ package body Leander.Handles is
                Scheme : constant
                  Leander.Core.Type_Env.Nullable_Scheme_Reference :=
                     This.Env.Type_Env.Lookup
-                      (Leander.Names.To_Leander_Name (Export_Name));
+                      (Leander.Names.To_Leander_Name
+                         (This.Env.Local_Name (Export_Name)));
             begin
                if Scheme = null then
                   return Ada.Streams.Stream_Element_Array'
@@ -614,7 +619,7 @@ package body Leander.Handles is
                   --  initializer: an exception raised while elaborating a
                   --  block's declarative part is NOT caught by that same
                   --  block's own handler, only by an enclosing one.
-                  Value := This.Resolve (Name);
+                  Value := This.Resolve (This.Env.Link_Name (Name));
 
                   --  A name bound directly to a bare primitive function
                   --  (a "foreign import ... #name" wrapper) has no export
@@ -626,7 +631,8 @@ package body Leander.Handles is
                   --  embedded references resolve.
                   if not Skit.Is_Primitive_Function (Value) then
                      Count := Count + 1;
-                     Exports (Count) := To_Unbounded_String (Name);
+                     Exports (Count) :=
+                       To_Unbounded_String (This.Env.Link_Name (Name));
                   end if;
                exception
                   --  A binding that fails to compile (e.g. a latent gap in
@@ -1441,8 +1447,10 @@ package body Leander.Handles is
          elsif Has_Prefix (Export_Name, Synonym_Prefix) then
             Decode_Synonyms (Bytes);
          else
+            --  Exported under its link name; typed under its own.
             Env.Set_Scheme
-              (Export_Name, Leander.Core.Schemes.Serialize.Decode (Bytes));
+              (Env.Local_Name (Export_Name),
+               Leander.Core.Schemes.Serialize.Decode (Bytes));
          end if;
       end On_Annotation;
 

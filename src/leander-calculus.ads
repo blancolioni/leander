@@ -60,6 +60,14 @@ package Leander.Calculus is
       return Leander.Names.Name_Array;
    --  The names This refers to without binding them, each once.
 
+   function Rename_Free
+     (This   : Tree;
+      Rename : not null access function (Name : String) return String)
+      return Tree;
+   --  This with each name it refers to without binding it replaced by
+   --  Rename of that name.  Subtrees with nothing renamed are shared with
+   --  This rather than copied.
+
    function To_String (This : Tree) return String;
 
 private

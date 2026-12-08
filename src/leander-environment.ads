@@ -297,8 +297,8 @@ package Leander.Environment is
       return String
       is abstract;
    --  The key another module sees Name under once it has imported this
-   --  one. That is Name itself for the Prelude, for built-in syntax and
-   --  for synthetic names, and "<module>." & Name otherwise.
+   --  one: "<module>." & Name, the Prelude's included (#166), except for
+   --  built-in syntax and synthetic names, which are Name itself.
 
    function Local_Name
      (This : Abstraction;
@@ -309,6 +309,19 @@ package Leander.Environment is
    --  Name when it carries one, so that an importer holding a canonical
    --  key can ask the exporting module about it under the name that
    --  module knows. Names belonging to anything else pass through.
+
+   function Link_Name
+     (This : Abstraction;
+      Name : String)
+      return String
+      is abstract;
+   --  The name the machine binds the value Name refers to, where Name is
+   --  a reference this module's compiled code makes without binding it
+   --  (#166): the declaring module's Canonical_Name, for this module's
+   --  own declarations and for what its imports brought in bare alike.
+   --  A name that already is one, built-in syntax and synthetic names
+   --  pass through.  So two modules' declarations of one name are bound
+   --  apart, and each module's code reaches the one it means.
 
    function Declared_Names
      (This : Abstraction)

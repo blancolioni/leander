@@ -135,6 +135,69 @@ package body Leander.Calculus is
       return [for N of Found => N];
    end Free_References;
 
+   -----------------
+   -- Rename_Free --
+   -----------------
+
+   function Rename_Free
+     (This   : Tree;
+      Rename : not null access function (Name : String) return String)
+      return Tree
+   is
+      use type Leander.Names.Leander_Name;
+
+      package Name_Vectors is
+        new Ada.Containers.Vectors (Positive, Leander.Names.Leander_Name);
+
+      Bound : Name_Vectors.Vector;
+
+      function Walk (T : Tree) return Tree;
+
+      ----------
+      -- Walk --
+      ----------
+
+      function Walk (T : Tree) return Tree is
+      begin
+         case T.Class is
+            when Integer_Constant | Long_Float_Constant =>
+               return T;
+            when Reference =>
+               if Bound.Contains (T.Ref) then
+                  return T;
+               end if;
+               declare
+                  Old_Name : constant String :=
+                               Leander.Names.To_String (T.Ref);
+                  New_Name : constant String := Rename (Old_Name);
+               begin
+                  return (if New_Name = Old_Name then T
+                          else Symbol (New_Name));
+               end;
+            when Apply =>
+               declare
+                  L : constant Tree := Walk (T.L);
+                  R : constant Tree := Walk (T.R);
+               begin
+                  return (if L = T.L and then R = T.R then T
+                          else Apply (L, R));
+               end;
+            when Lambda =>
+               Bound.Append (T.X);
+               declare
+                  E : constant Tree := Walk (T.E);
+               begin
+                  Bound.Delete_Last;
+                  return (if E = T.E then T
+                          else new Node_Record'(Lambda, T.X, E));
+               end;
+         end case;
+      end Walk;
+
+   begin
+      return Walk (This);
+   end Rename_Free;
+
    -------------------
    -- Has_Reference --
    -------------------

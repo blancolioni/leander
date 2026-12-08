@@ -2644,6 +2644,49 @@ package body Leander.Tests.Integration is
          "theirs", "1",
          Handle);
 
+      --  Two modules declare the same names, and one declares names the
+      --  Prelude declares too.  Each module's code reaches its own (#166).
+      Test_Module
+        ("module: two modules declare helper: the first's own",
+         Modules_Root & "SameNameA.hs",
+         "sameA", "12",
+         Handle);
+      Test_Module
+        ("module: two modules declare helper: the second's own",
+         Modules_Root & "SameNameB.hs",
+         "sameB", "40",
+         Handle);
+      Test_Module
+        ("module: an importer reaches each module's helper",
+         Modules_Root & "UseSameNames.hs",
+         "useSame", "K",
+         Handle);
+      Test_Module
+        ("module: a module's own lookup uses the Prelude's",
+         Modules_Root & "OwnPreludeNames.hs",
+         "ownLookup", "K",
+         Handle);
+      Test_Module
+        ("module: Prelude.lookup beside a module's own lookup",
+         Modules_Root & "OwnPreludeNames.hs",
+         "ownPrelude", "K",
+         Handle);
+      Test_Module
+        ("module: a module's own isSpace",
+         Modules_Root & "OwnPreludeNames.hs",
+         "ownIsSpace", "K",
+         Handle);
+      Test_Module
+        ("module: the Prelude's words keeps the Prelude's isSpace",
+         Modules_Root & "OwnPreludeNames.hs",
+         "ownWords", "K",
+         Handle);
+      Test_Module
+        ("module: a module's own (++) beside (Prelude.++)",
+         Modules_Root & "OwnPreludeNames.hs",
+         "ownOperator", "K",
+         Handle);
+
       Test_Module
         ("module: a qualified-only import is usable through its alias",
          Modules_Root & "Enforced.hs",

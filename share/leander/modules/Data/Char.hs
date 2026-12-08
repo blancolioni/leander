@@ -7,9 +7,8 @@ module Data.Char
 --  ASCII: Leander's Char has no Unicode tables.
 --
 --  The Prelude keeps its own isSpace, isAlpha and isAlphaNum for words
---  and lex, and does not export them.  Until a module's names are
---  separate from the Prelude's (#166), the ones declared here share
---  their keys, so they must stay identical to the Prelude's.
+--  and lex, and does not export them, because the report puts them
+--  here.
 
 isSpace :: Char -> Bool
 isSpace c = c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\f'
