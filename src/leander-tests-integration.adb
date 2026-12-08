@@ -1616,6 +1616,64 @@ package body Leander.Tests.Integration is
         ("module: a strict newtype field is reported",
          Test_Root & "test_55_strict_newtype.hs");
       Test_Module
+        ("module: a list comprehension",
+         Test_Root & "test_56_list_comprehensions.hs",
+         "lcSquares", "30",
+         Handle);
+      Test_Module
+        ("module: a list comprehension with a guard",
+         Test_Root & "test_56_list_comprehensions.hs",
+         "lcGuard", "4",
+         Handle);
+      Test_Module
+        ("module: a list comprehension with a let",
+         Test_Root & "test_56_list_comprehensions.hs",
+         "lcLet", "60",
+         Handle);
+      Test_Module
+        ("module: a list comprehension with a braced let",
+         Test_Root & "test_56_list_comprehensions.hs",
+         "lcLetBraces", "203",
+         Handle);
+      Test_Module
+        ("module: a list comprehension skips failed matches",
+         Test_Root & "test_56_list_comprehensions.hs",
+         "lcPattern", "5",
+         Handle);
+      Test_Module
+        ("module: a list comprehension with two generators",
+         Test_Root & "test_56_list_comprehensions.hs",
+         "lcNested", "6",
+         Handle);
+      Test_Module
+        ("module: a list comprehension with only a guard",
+         Test_Root & "test_56_list_comprehensions.hs",
+         "lcGuardOnly", "1",
+         Handle);
+      Test_Module
+        ("module: a list comprehension's first element",
+         Test_Root & "test_56_list_comprehensions.hs",
+         "lcFirst", "13",
+         Handle);
+      Test_Module
+        ("module: a list comprehension's last element",
+         Test_Root & "test_56_list_comprehensions.hs",
+         "lcLast", "24",
+         Handle);
+      Test_Module
+        ("module: a list comprehension with tuple generators",
+         Test_Root & "test_56_list_comprehensions.hs",
+         "lcKeys", "30",
+         Handle);
+      Test_Module
+        ("module: a list comprehension inside another",
+         Test_Root & "test_56_list_comprehensions.hs",
+         "lcInner", "10",
+         Handle);
+      Test_Module_Reports
+        ("module: an unclosed list comprehension is reported",
+         Test_Root & "test_56_comprehension_unclosed.hs");
+      Test_Module
         ("module: superclass: scSameInt",
          Test_Root & "test_33_superclasses.hs",
          "scSameInt", "K",
