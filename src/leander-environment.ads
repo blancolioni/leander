@@ -222,6 +222,49 @@ package Leander.Environment is
    --  cannot name its constructors, and an export naming something the
    --  module never declared cannot be spotted, any earlier.
 
+   procedure Add_Reexport
+     (This  : in out Abstraction;
+      Name  : String;
+      Key   : String;
+      Space : Export_Space)
+      is abstract;
+   --  Record that the export list names Name, which this module imported
+   --  rather than declared, in Space (Haskell 2010, section 5.2; #168).
+   --  Key is the key this module holds it under.  An importer gets it
+   --  under Name, as the import allows, and under the key its declaring
+   --  module gave it (Origin), never under one of this module's own.
+
+   function Holds
+     (This  : Abstraction;
+      Name  : String;
+      Space : Export_Space)
+      return Boolean
+      is abstract;
+   --  Whether this module's tables have Name in Space: a type or class
+   --  for Type_Names, a constructor or a value for Value_Names.  What the
+   --  module may write, whether it declared it or imported it.
+
+   function Origin
+     (This  : Abstraction;
+      Key   : String;
+      Space : Export_Space)
+      return String
+      is abstract;
+   --  The key an importer of this module holds the entity this module
+   --  holds under Key: its declaring module's Canonical_Name.  For an
+   --  imported entity that is recorded when the import inserts its bare
+   --  name; a key with nothing recorded is its own origin.
+
+   function Export_Key
+     (This  : Abstraction;
+      Name  : String;
+      Space : Export_Space)
+      return String
+      is abstract;
+   --  The key an importer holds Name, as this module exports it, under:
+   --  Canonical_Name for one of this module's own declarations, Origin for
+   --  a re-export.  What "M.name" resolves to.
+
    function Is_Exported
      (This  : Abstraction;
       Name  : String;

@@ -39,6 +39,12 @@ package Leander.Syntax.Modules is
       Constructor : String);
    --  One constructor of "Maybe(Just, Nothing)".
 
+   procedure Add_Module_Export
+     (This        : in out Export_List'Class;
+      Module_Name : String);
+   --  "module M": what imports under the name M brought into scope
+   --  unqualified, or this module's own declarations when M is its name.
+
    function Is_Present (This : Export_List'Class) return Boolean;
    function Count (This : Export_List'Class) return Natural;
 
@@ -54,6 +60,13 @@ package Leander.Syntax.Modules is
       return Boolean
      with Pre => Index <= This.Count;
    --  True for an entry written "T(..)".
+
+   function Is_Module_Export
+     (This  : Export_List'Class;
+      Index : Positive)
+      return Boolean
+     with Pre => Index <= This.Count;
+   --  True for an entry written "module M", whose Name is M.
 
    function Constructor_Count
      (This  : Export_List'Class;
@@ -156,6 +169,7 @@ private
          Name              : Unbounded_String;
          With_Constructors : Boolean := False;
          Constructors      : String_Vectors.Vector;
+         Is_Module         : Boolean := False;
       end record;
 
    package Boolean_Vectors is

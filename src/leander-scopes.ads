@@ -33,6 +33,12 @@ package Leander.Scopes is
    --  name -- which is Haskell's rule: "import M as S" makes S.foo legal
    --  and M.foo not.
 
+   function Module_Named
+     (This  : Instance;
+      Alias : String)
+      return Leander.Environment.Reference;
+   --  The module imported as Alias, or null when none was.
+
    function Is_Qualified (Written : String) return Boolean;
    --  True when Written carries a module qualifier, i.e. it has a dot and
    --  what precedes that dot looks like a module name. Note this is about

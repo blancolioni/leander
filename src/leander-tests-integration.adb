@@ -2559,8 +2559,81 @@ package body Leander.Tests.Integration is
          Modules_Root & "bad/BadCycleA.hs");
 
       Test_Module_Fails
-        ("module: a module re-export is rejected",
+        ("module: a re-export of a module not imported is rejected",
          Modules_Root & "bad/BadReExport.hs");
+
+      Test_Module_Clean
+        ("module: an export list naming imported entities loads cleanly",
+         Modules_Root & "ReNamed.hs");
+
+      Test_Module_Clean
+        ("module: an export list with module M loads cleanly",
+         Modules_Root & "ReModule.hs");
+
+      Test_Module_Clean
+        ("module: module M naming an alias loads cleanly",
+         Modules_Root & "ReAliased.hs");
+
+      Test_Module_Clean
+        ("module: module M naming this module loads cleanly",
+         Modules_Root & "ReSelf.hs");
+
+      Test_Module_Clean
+        ("module: module M after a selective import loads cleanly",
+         Modules_Root & "ReOnly.hs");
+
+      Test_Module_Clean
+        ("module: a module using re-exported names loads cleanly",
+         Modules_Root & "UseReExports.hs");
+
+      Test_Module
+        ("module: a module with no export list still exports its own",
+         Modules_Root & "UseReExports.hs",
+         "useReNone", "8",
+         Handle);
+
+      Test_Module
+        ("module: imported names in an export list are re-exported",
+         Modules_Root & "UseReExports.hs",
+         "useReNamed", "12",
+         Handle);
+
+      Test_Module
+        ("module: a re-exported name, qualified by the re-exporter",
+         Modules_Root & "UseReExports.hs",
+         "useReNamedQualified", "7",
+         Handle);
+
+      Test_Module
+        ("module: module M re-exports its import, reached qualified",
+         Modules_Root & "UseReExports.hs",
+         "useReModule", "148",
+         Handle);
+
+      Test_Module
+        ("module: module M names an import by its alias",
+         Modules_Root & "UseReExports.hs",
+         "useReAliased", "99",
+         Handle);
+
+      Test_Module
+        ("module: module M names this module itself",
+         Modules_Root & "UseReExports.hs",
+         "useReSelf", "3",
+         Handle);
+
+      Test_Module_Fails
+        ("module: an import is not passed on without a re-export",
+         Modules_Root & "bad/BadNotReExported.hs");
+
+      Test_Module_Fails
+        ("module: module M passes on only what was in scope",
+         Modules_Root & "bad/BadReOnlyHidden.hs");
+
+      Test_Module_Fails
+        ("module: a re-export is not reached through its origin's name",
+         Modules_Root & "bad/BadReExportOrigin.hs");
+
 
       Test_Module_Fails
         ("module: exporting an undeclared name is rejected",
