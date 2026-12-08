@@ -133,6 +133,7 @@ Last checked against `f17c29c` (2026-10-09), by running each form through
 | `import` declarations | ✅ | Resolved by name: `Data.List` is `Data/List.hs` under the importing file's directory, then each `-i` directory, then the installed module directory. Cycles are reported. |
 | Qualified / `hiding` / `as` / import lists | 🟡 | All enforced, including `T(..)` and `C(..)` expansion. A type named alone imports no constructor of its name; `hiding` it hides both (#144). Qualified operators work in a section (`(M.+)`) but not infix (`a M.+ b`). Fixities, like synonyms, are process-global, so `hiding` does not affect parsing. |
 | Multiple modules / separate compilation | 🟡 | Several modules load and link together, but their own top-level names still share one namespace inside a handle. Separate compilation is not there yet: `--precompile` writes a `.skix` for any module, but only the Prelude's is read back. |
+| Library modules | 🟡 | Installed beside the Prelude: `Data.Maybe`, `Data.List`, `Data.Char` (ASCII) and `Control.Monad`, each a part of its report module (#213). No `Data.Map`, `Data.Bits` or `Data.Monoid` yet. |
 | Auto-imported Prelude | 🟡 | A synthesised `import Prelude`, so it carries an export list like any module. It is still unconditional, so `import Prelude ()` cannot restrict it. A local declaration does now shadow an imported name. |
 
 ## IO
@@ -172,7 +173,7 @@ Item-by-item status against the Report's Prelude export list is tracked in [#97]
 |---|---|---|
 | List functions | 🟡 | Have: `map filter foldr foldl foldl' foldl1 (++) concat reverse length null head tail last init (!!) take drop takeWhile dropWhile span break iterate repeat replicate cycle zip zipWith and or any all elem notElem lookup sum product maximum minimum`. Also `zip3 zipWith3 unzip unzip3`. Also `concatMap foldr1 splitAt lines words unlines unwords scanl scanl1 scanr scanr1` (#79). `sum` and `product` work at any `Num`. |
 | Miscellaneous | 🟡 | Have `id const (.) flip ($) ($!) seq not (&&) (\|\|) otherwise fst snd curry uncurry subtract error`. Also `until`, `asTypeOf` and `(=<<)` (#79), and `subtract` at any `Num`. Missing `undefined`. |
-| `Maybe` | 🟡 | Type, `maybe`, derived `Eq`, `Show`, Functor/Applicative/Monad. Missing `fromMaybe`, `isJust`, `catMaybes`, `mapMaybe`, … |
+| `Maybe` | 🟡 | Type, `maybe`, derived `Eq`, `Show`, Functor/Applicative/Monad. `fromMaybe`, `isJust`, `catMaybes`, `mapMaybe` and the rest are in `Data.Maybe` (#213). |
 | `Either` | 🟡 | Type, `either`, derived `Eq`, `Ord` and `Show`, `Read`, and Functor/Applicative/Monad (#84). |
 | Tuples | 🟡 | `Eq`, `Ord`, `Show` and `Read` instances up to size 7 (the Report asks for 15, plus `Bounded`). |
 | `Eq`/`Ord`/`Enum`/`Bounded` | 🟡 | `Eq`: `Bool`, `Int`, `Char`, `()`, `[a]`, plus derived `Ordering`/`Maybe`/`Either`. `Ord`: `Bool`, `Int`, `Char`, `()`, tuples and `[a]`, plus derived `Ordering`, `Maybe` and `Either`, with `compare`/`max`/`min` defaults. `Enum`: `Bool`, `Int`, `Char`, `()`, and derived `Ordering`. `Bounded`: `Bool`, `Int`, `Char`, `()`, and derived `Ordering`. |

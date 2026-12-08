@@ -1,3 +1,3 @@
-module BadReExport (module Data.List, thing) where
+module BadReExport (module Data.Tally, thing) where
 thing :: Int
 thing = 1

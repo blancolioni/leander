@@ -100,6 +100,32 @@ a diagnostic instead of an endless recursion.
 and reports neither: the useful source location belongs to the import
 declaration that asked, so the caller reports.
 
+### Library modules
+
+The installed module directory holds the Prelude and these modules from
+the Haskell 2010 report's libraries, written in plain Haskell (#213):
+
+| Module | Exports |
+|--------|---------|
+| `Data.Maybe` | `Maybe(..)`, `maybe`, `fromMaybe`, `fromJust`, `isJust`, `isNothing`, `catMaybes`, `mapMaybe`, `listToMaybe`, `maybeToList` |
+| `Control.Monad` | `Functor(..)`, `Monad(..)`, `mapM`, `mapM_`, `sequence`, `sequence_`, `(=<<)`, `when`, `unless`, `forM`, `forM_`, `foldM`, `foldM_`, `replicateM`, `replicateM_`, `zipWithM`, `zipWithM_`, `liftM`, `liftM2` |
+| `Data.List` | `sort`, `sortBy`, `insert`, `insertBy`, `nub`, `nubBy`, `delete`, `deleteBy`, `(\\)`, `find`, `partition`, `intersperse`, `intercalate`, `isPrefixOf`, `isSuffixOf` |
+| `Data.Char` | `isSpace`, `isAlpha`, `isAlphaNum`, `isDigit`, `isUpper`, `isLower`, `toUpper`, `toLower`, `ord`, `chr` |
+
+Each exports only a part of its report module: what the Prelude does not
+already have, and what Leander can express. `Data.Char` covers ASCII
+only. Re-exports of Prelude names, such as `maybe` and `mapM_`, keep the
+Prelude's own definitions.
+
+The Prelude declares `isSpace`, `isAlpha` and `isAlphaNum` for `words`
+and `lex`, and withholds them from its export list, because the report
+puts them in `Data.Char`. So `Data.Char` declares them itself. Until a
+module's names are kept apart from the Prelude's (#166), a declaration
+with a Prelude name shares the Prelude's key, so these three must stay
+identical to the Prelude's. The same goes for a user module that
+declares one of the library's names: it can collide with the library's
+in the same handle.
+
 Loading one module partway through another is safe — the lexer keeps its
 token state per open file — but `Parse_Context` has a single mutable
 environment, so it is saved and restored around each nested load.
@@ -295,6 +321,12 @@ a module writes its own, so `import Prelude ()` cannot restrict it.
 - The scope table keeps one module per alias, the first imported under
   it. So with `import B as M` and `import C as M`, both `M.x` and
   `module M` mean B only.
+- The module cache is keyed by module name and shared by the
+  process, so the first `Data.List` loaded is the one every later import
+  of `Data.List` gets, wherever its file is. A program's own module
+  named like a library module can be passed over for the installed one,
+  or the other way round. The test fixtures avoid library names for
+  this reason.
 - An image's export set records re-exported names, but not the keys they
   stand for. Only the Prelude is loaded from an image, and it imports
   nothing, so nothing depends on this yet.

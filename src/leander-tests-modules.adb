@@ -81,19 +81,19 @@ package body Leander.Tests.Modules is
       declare
          Listed : constant Leander.Environment.Reference :=
                     Context.Load_Module_By_Name
-                      ("Data.List", From_Dir => Fixture_Dir);
+                      ("Data.Tally", From_Dir => Fixture_Dir);
       begin
          Test ("module: a dotted module name loads from a subdirectory",
                Listed /= null
-               and then Listed.Name = "Data.List");
+               and then Listed.Name = "Data.Tally");
 
          --  The name map, not the file name, is what says a module is
-         --  already loaded: List.hs's base name is "List", so a second
-         --  request has to match on "Data.List" to come back identical.
+         --  already loaded: Tally.hs's base name is "Tally", so a second
+         --  request has to match on "Data.Tally" to come back identical.
          Test ("module: loading the same module twice returns one "
                & "environment",
                Listed = Context.Load_Module_By_Name
-                 ("Data.List", From_Dir => Fixture_Dir));
+                 ("Data.Tally", From_Dir => Fixture_Dir));
       end;
 
       Test ("module: an unknown module reports rather than raises",
@@ -172,8 +172,8 @@ package body Leander.Tests.Modules is
             Ends_With
               (Normalized
                  (Leander.Parser.Resolve_Module_Path
-                    ("Data.List", From_Dir => Fixture_Dir)),
-               "/modules/Data/List.hs"));
+                    ("Data.Tally", From_Dir => Fixture_Dir)),
+               "/modules/Data/Tally.hs"));
 
       Test ("module: the installed module directory is searched last",
             Ends_With
@@ -191,7 +191,7 @@ package body Leander.Tests.Modules is
       --  nowhere else becomes findable with no From_Dir at all.
       Test ("module: an include path is not searched before it is added",
             Leander.Parser.Resolve_Module_Path
-              ("Data.List", From_Dir => "") = "");
+              ("Data.Tally", From_Dir => "") = "");
 
       Leander.Parser.Add_Include_Path (Fixture_Dir);
 
@@ -199,8 +199,8 @@ package body Leander.Tests.Modules is
             Ends_With
               (Normalized
                  (Leander.Parser.Resolve_Module_Path
-                    ("Data.List", From_Dir => "")),
-               "/modules/Data/List.hs"));
+                    ("Data.Tally", From_Dir => "")),
+               "/modules/Data/Tally.hs"));
    exception
       when E : others =>
          Error ("module: resolution",

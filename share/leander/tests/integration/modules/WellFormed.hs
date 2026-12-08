@@ -3,7 +3,7 @@ module WellFormed where
 -- they get wrong, correctly. If this ever reports an error, those tests
 -- are passing on sticky state rather than on their own diagnostic.
 import Shapes (area, Shape(..))
-import qualified Data.List as L
+import qualified Data.Tally as L
 
 wellFormedArea :: Int
 wellFormedArea = area (Square 3) + L.tally 1
