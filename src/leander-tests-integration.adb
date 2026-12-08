@@ -2747,6 +2747,23 @@ package body Leander.Tests.Integration is
          Modules_Root & "UseSynonyms.hs",
          "useSynonyms", "K",
          Handle);
+      --  A qualified operator is an operator, with its own fixity, infix
+      --  as well as in a section (#165).
+      Test_Module
+        ("module: qualified operators infix",
+         Modules_Root & "UseQualifiedOps.hs",
+         "useQualifiedInfix", "K",
+         Handle);
+      Test_Module
+        ("module: qualified names in backticks",
+         Modules_Root & "UseQualifiedOps.hs",
+         "useQualifiedTicks", "K",
+         Handle);
+      Test_Module
+        ("module: qualified operators in sections",
+         Modules_Root & "UseQualifiedOps.hs",
+         "useQualifiedSections", "K",
+         Handle);
       Test_Module
         ("module: a module's own lookup uses the Prelude's",
          Modules_Root & "OwnPreludeNames.hs",
@@ -2909,6 +2926,10 @@ package body Leander.Tests.Integration is
       Test_Module_Fails
         ("module: a synonym hidden from the Prelude is out of scope",
          Modules_Root & "bad/BadHiddenSynonym.hs");
+
+      Test_Module_Fails
+        ("module: a qualified operator its module lacks is reported",
+         Modules_Root & "bad/BadQualifiedOperator.hs");
 
       Test_Module_Fails
         ("module: a qualified Prelude import brings in nothing bare",
