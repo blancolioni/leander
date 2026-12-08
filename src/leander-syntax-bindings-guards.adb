@@ -3,6 +3,7 @@ with Ada.Containers.Vectors;
 with Ada.Strings.Hash;
 with Ada.Strings.Unbounded;
 
+with Leander.Prelude_Names;
 with Leander.Syntax.Expressions;
 
 package body Leander.Syntax.Bindings.Guards is
@@ -41,7 +42,8 @@ package body Leander.Syntax.Bindings.Guards is
    is (Expression_Reference
          (Leander.Syntax.Expressions.Application
             (Loc,
-             Leander.Syntax.Expressions.Variable (Loc, "error"),
+             Leander.Syntax.Expressions.Variable
+               (Loc, Leander.Prelude_Names.Key ("error")),
              Leander.Syntax.Expressions.String_Literal
                (Loc,
                 --  The NUL marks a failed match for the host (#194).

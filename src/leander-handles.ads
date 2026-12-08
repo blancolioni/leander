@@ -22,11 +22,16 @@ package Leander.Handles is
 
    procedure Evaluate
      (This       : in out Instance'Class;
-      Expression : String);
+      Expression : String;
+      Run_IO     : Boolean := False);
 
    procedure Compile
      (This       : in out Instance'Class;
-      Expression : String);
+      Expression : String;
+      Run_IO     : Boolean := False);
+   --  Compile Expression in the handle's module.  With Run_IO, it is an
+   --  action, compiled as the Prelude's runIO applied to it, whatever the
+   --  module has in scope (#222).
 
    function Pop
      (This : Instance'Class)

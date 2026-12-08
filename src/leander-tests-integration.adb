@@ -656,6 +656,20 @@ package body Leander.Tests.Integration is
         ("output: in order around a caught IOError",
          Test_Root & "test_43_io_catch_order.hs",
          "abcd" & ASCII.LF);
+      --  Under a qualified-only Prelude import, what the compiler
+      --  generates (do, comprehensions, sequences, if, guards,
+      --  deriving, the driver's runIO) still means the Prelude's names
+      --  (issue #222).
+      Test_Output
+        ("output: generated code under import qualified Prelude",
+         Test_Root & "test_60_qualified_prelude.hs",
+         "[2,6]" & ASCII.LF
+         & "[QpRed,QpGreen,QpBlue]" & ASCII.LF
+         & "(Just 3,Nothing)" & ASCII.LF
+         & "[0,1,2]" & ASCII.LF
+         & "(True,True)" & ASCII.LF
+         & "(QpBox 2 QpBlue,[QpRed,QpGreen,QpBlue])" & ASCII.LF
+         & "(QpGreen,True,False)" & ASCII.LF);
 
       --  Partly applied constructors in instance heads, (,) and (->)
       --  among them, and the Prelude's instances written that way (issue
@@ -1933,6 +1947,29 @@ package body Leander.Tests.Integration is
         ("module: Data.Char: character classes",
          Test_Root & "test_59_standard_modules.hs",
          "stdClasses", "K",
+         Handle);
+      --  A module's own >>=, >>, concatMap and enumFromTo leave the
+      --  code generated for do, comprehensions and sequences alone
+      --  (issue #222).
+      Test_Module
+        ("module: own names: the module's own operators and functions",
+         Test_Root & "test_60_own_bind.hs",
+         "obOwn", "K",
+         Handle);
+      Test_Module
+        ("module: own names: do keeps the Prelude's >>= and >>",
+         Test_Root & "test_60_own_bind.hs",
+         "obDo", "K",
+         Handle);
+      Test_Module
+        ("module: own names: a comprehension keeps the Prelude's concatMap",
+         Test_Root & "test_60_own_bind.hs",
+         "obComprehension", "K",
+         Handle);
+      Test_Module
+        ("module: own names: a sequence keeps the Prelude's enumFromTo",
+         Test_Root & "test_60_own_bind.hs",
+         "obRange", "K",
          Handle);
       Test_Module
         ("module: superclass: scSameInt",

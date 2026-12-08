@@ -4,6 +4,7 @@ with Ada.Directories;
 with Ada.Streams;
 with Ada.Strings.Hash;
 with Ada.Text_IO;
+with Leander.Prelude_Names;
 with Leander.Byte_Buffers;
 with Leander.Source_Records;
 with Leander.Calculus;
@@ -295,8 +296,11 @@ package body Leander.Handles is
 
    procedure Compile
      (This       : in out Instance'Class;
-      Expression : String)
+      Expression : String;
+      Run_IO     : Boolean := False)
    is
+
+      Enclosing : constant String := Leander.Prelude_Names.Compiling;
 
       procedure Do_Compile;
 
@@ -307,8 +311,17 @@ package body Leander.Handles is
       procedure Do_Compile is
          use Leander.Core.Inference;
          use Leander.Core.Expressions.Inference;
-         Syntax : constant Leander.Syntax.Expressions.Reference :=
+         Parsed : constant Leander.Syntax.Expressions.Reference :=
                     This.Context.Parse_Expression (Expression);
+         Syntax : constant Leander.Syntax.Expressions.Reference :=
+                    (if Run_IO
+                     then Leander.Syntax.Expressions.Application
+                       (Parsed.Location,
+                        Leander.Syntax.Expressions.Variable
+                          (Parsed.Location,
+                           Leander.Prelude_Names.Key ("runIO")),
+                        Parsed)
+                     else Parsed);
          Core   : constant Leander.Core.Expressions.Reference :=
                     Syntax.To_Core;
          Result : Inference_Context :=
@@ -371,12 +384,16 @@ package body Leander.Handles is
       --  artifact is the off-arena Calculus.Tree installed into the machine.
       Leander.Core.Types.Begin_Scratch;
       --  The expression is parsed in the environment it is evaluated in:
-      --  record syntax in it asks that environment about field labels.
+      --  record syntax in it asks that environment about field labels,
+      --  and what the parser generates names that module's keys (#222).
       This.Context.New_Environment (This.Env);
+      Leander.Prelude_Names.Set_Compiling (This.Env.Name);
       Do_Compile;
+      Leander.Prelude_Names.Set_Compiling (Enclosing);
       Leander.Core.Types.End_Scratch;
    exception
       when others =>
+         Leander.Prelude_Names.Set_Compiling (Enclosing);
          Leander.Core.Types.End_Scratch;
          raise;
    end Compile;
@@ -713,10 +730,11 @@ package body Leander.Handles is
 
    procedure Evaluate
      (This       : in out Instance'Class;
-      Expression : String)
+      Expression : String;
+      Run_IO     : Boolean := False)
    is
    begin
-      This.Compile (Expression);
+      This.Compile (Expression, Run_IO);
       This.Skit_Handle.Evaluate;
    end Evaluate;
 
@@ -823,6 +841,8 @@ package body Leander.Handles is
       return String
    is
 
+      Enclosing : constant String := Leander.Prelude_Names.Compiling;
+
       function Do_Infer_Type return String;
 
       -------------------
@@ -875,11 +895,14 @@ package body Leander.Handles is
       --  Transient types only; the result is a formatted string (ADR 0001).
       Leander.Core.Types.Begin_Scratch;
       This.Context.New_Environment (This.Env);
+      Leander.Prelude_Names.Set_Compiling (This.Env.Name);
       return Result : constant String := Do_Infer_Type do
+         Leander.Prelude_Names.Set_Compiling (Enclosing);
          Leander.Core.Types.End_Scratch;
       end return;
    exception
       when others =>
+         Leander.Prelude_Names.Set_Compiling (Enclosing);
          Leander.Core.Types.End_Scratch;
          raise;
    end Infer_Type;
