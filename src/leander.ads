@@ -1,3 +1,5 @@
+with Ada.Strings.Unbounded;
+
 limited with Leander.Handles;
 private with Skit;
 
@@ -8,9 +10,11 @@ package Leander is
    type Handle is tagged private;
 
    Runtime_Error : exception;
-   --  Raised by Evaluate and Execute when the program calls error, or a
-   --  value matches none of its alternatives.  The message is the
-   --  program's own: what error was given, or where the match failed.
+   --  Raised by Evaluate and Execute when the program fails: it calls
+   --  error, a value matches none of its alternatives, or an IOError
+   --  reaches runIO uncaught.  The message is the program's own: what
+   --  error was given, or where the match failed.  Try_Evaluate and
+   --  Try_Execute return these failures, and every other, as values.
 
    Compile_Error : exception;
    --  Raised by Compile, Evaluate and Execute when the expression does not
@@ -44,6 +48,97 @@ package Leander is
    procedure Execute
      (This      : Handle'Class;
       Statement : String);
+
+   --  A host that runs code it does not control, such as a user's
+   --  configuration, needs every failure as a value, and the handle
+   --  usable afterwards (#194).
+
+   type Failure_Kind is
+     (Error_Call,
+      --  The program called error, or a Prelude function that fails, such
+      --  as head on an empty list.
+      Match_Failure,
+      --  A value matched none of a function's, case's or lambda's
+      --  alternatives, or none of an equation's guards held.
+      Uncaught_IO_Error,
+      --  An IO action failed with an IOError that nothing caught.
+      Step_Limit,
+      --  The evaluation took more steps than Set_Step_Limit allows.
+      Out_Of_Memory,
+      --  The evaluation needed more cells than the handle's core holds,
+      --  or left fewer free than Set_Minimum_Free asks for.
+      Compile_Failure,
+      --  The expression did not compile. Its errors have been reported
+      --  where they were found, and nothing ran.
+      Internal_Error);
+      --  Anything else, such as an exception from a bound foreign
+      --  function, or a fault in Leander. The message names the exception.
+
+   type Source_Position is
+      record
+         File   : Ada.Strings.Unbounded.Unbounded_String;
+         Line   : Natural := 0;
+         Column : Natural := 0;
+      end record;
+   --  Line is 0 when there is no position.
+
+   No_Position : constant Source_Position :=
+                   (Ada.Strings.Unbounded.Null_Unbounded_String, 0, 0);
+
+   type Outcome (Succeeded : Boolean := True) is
+      record
+         case Succeeded is
+            when True =>
+               Value : Ada.Strings.Unbounded.Unbounded_String;
+               --  The result, as Evaluate returns it.
+            when False =>
+               Kind     : Failure_Kind := Internal_Error;
+               Message  : Ada.Strings.Unbounded.Unbounded_String;
+               --  As Evaluate raises it: a failed match's message begins
+               --  with where it failed.
+               Position : Source_Position;
+               --  Where a Match_Failure failed, when its alternatives have
+               --  a source position.
+         end case;
+      end record;
+
+   function Try_Evaluate
+     (This       : Handle'Class;
+      Expression : String)
+      return Outcome;
+   --  Evaluate Expression, and return its value or why it failed. Raises
+   --  nothing, and the handle can evaluate again either way.
+
+   function Try_Execute
+     (This      : Handle'Class;
+      Statement : String)
+      return Outcome;
+   --  Run the IO action Statement, as Execute does, and return its result
+   --  or why it failed. Raises nothing.
+
+   type Step_Count is mod 2 ** 64;
+
+   procedure Set_Step_Limit
+     (This  : Handle'Class;
+      Steps : Step_Count);
+   --  Let each evaluation take at most Steps steps of the machine, or any
+   --  number if Steps is 0, the default. Passing the limit is a Step_Limit
+   --  failure; Evaluate and Execute raise Skit.Step_Limit_Exceeded.
+
+   procedure Set_Minimum_Free
+     (This    : Handle'Class;
+      Percent : Natural)
+     with Pre => Percent <= 100;
+   --  Fail an evaluation, as Out_Of_Memory, when a collection leaves less
+   --  than Percent of the core free, rather than let it collect more and
+   --  more often. With 0, the default, only a full core fails. Evaluate
+   --  and Execute raise Skit.Memory_Exhausted.
+
+   function Steps_Taken
+     (This : Handle'Class)
+      return Step_Count;
+   --  The steps the last evaluation took, whether or not it completed: a
+   --  measure for choosing a step limit.
 
    function Infer_Type
      (This       : Handle'Class;
@@ -132,6 +227,14 @@ package Leander is
       Eval           : Foreign_Function_Evaluator);
 
 private
+
+   Match_Failure_Mark : constant := -1;
+   IO_Failure_Mark    : constant := -2;
+   --  Codes no Char has. Passed to #errorChar ahead of a message, they
+   --  say what kind of failure it is: the alternatives compiler marks a
+   --  failed match, and the Prelude's runIO an uncaught IOError, which
+   --  writes -2 itself. A guard's failure is built as a call of error,
+   --  and marks itself with a NUL as its message's first character.
 
    type Handle_Reference is access all Leander.Handles.Instance'Class;
 

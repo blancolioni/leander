@@ -403,7 +403,9 @@ package body Leander.Handles is
                       User_Data   => User_Data_Reference (User_Data),
                       IO          => Leander.IO.Local_IO,
                       Slots       => <>,
-                      Error_Text  => <>);
+                      Error_Text  => <>,
+                      Error_Kind  => <>,
+                      Failure     => <>);
       Full_Coverage : Boolean;
    begin
       This.Skit_Handle :=
@@ -719,6 +721,7 @@ package body Leander.Handles is
       Message : constant String :=
         H.Get_Slot (1);
    begin
+      H.H.Failure := Error_Call;
       raise Leander.Runtime_Error with Message;
    end Evaluate_Error;
 
@@ -731,9 +734,21 @@ package body Leander.Handles is
    begin
       --  Slot 2 is the count so far, there only to make the calls happen
       --  in order.
-      Ada.Strings.Unbounded.Append
-        (H.H.Error_Text,
-         (if Code in 0 .. 255 then Character'Val (Code) else '?'));
+      if Code = Match_Failure_Mark then
+         H.H.Error_Kind := Match_Failure;
+      elsif Code = IO_Failure_Mark then
+         H.H.Error_Kind := Uncaught_IO_Error;
+      elsif Code = 0
+        and then Ada.Strings.Unbounded.Length (H.H.Error_Text) = 0
+      then
+         --  A guard's failure, which can only be built as a call of
+         --  error: see Match_Failure_Mark.
+         H.H.Error_Kind := Match_Failure;
+      else
+         Ada.Strings.Unbounded.Append
+           (H.H.Error_Text,
+            (if Code in 0 .. 255 then Character'Val (Code) else '?'));
+      end if;
       H.Set_Slot (1, Integer'(0));
    end Evaluate_Error_Char;
 
@@ -746,6 +761,8 @@ package body Leander.Handles is
                   Ada.Strings.Unbounded.To_String (H.H.Error_Text);
    begin
       H.H.Error_Text := Ada.Strings.Unbounded.Null_Unbounded_String;
+      H.H.Failure := H.H.Error_Kind;
+      H.H.Error_Kind := Error_Call;
       raise Leander.Runtime_Error with Message;
    end Evaluate_Error_Raise;
 
@@ -884,6 +901,39 @@ package body Leander.Handles is
       return This.Skit_Handle.Image
         (This.Skit_Handle.Pop);
    end Pop;
+
+   ----------------------
+   -- Set_Minimum_Free --
+   ----------------------
+
+   procedure Set_Minimum_Free
+     (This    : Instance'Class;
+      Percent : Natural)
+   is
+   begin
+      This.Skit_Handle.Set_Minimum_Free (Percent);
+   end Set_Minimum_Free;
+
+   --------------------
+   -- Set_Step_Limit --
+   --------------------
+
+   procedure Set_Step_Limit
+     (This  : Instance'Class;
+      Steps : Skit.Step_Count)
+   is
+   begin
+      This.Skit_Handle.Set_Step_Limit (Steps);
+   end Set_Step_Limit;
+
+   -----------------
+   -- Steps_Taken --
+   -----------------
+
+   function Steps_Taken
+     (This : Instance'Class)
+      return Skit.Step_Count
+   is (This.Skit_Handle.Steps_Taken);
 
    -------------------
    -- Receive_Value --

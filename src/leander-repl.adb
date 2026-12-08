@@ -1,5 +1,6 @@
 with Ada.Exceptions;
 with Ada.Strings.Fixed;
+with Ada.Strings.Unbounded;
 with Ada.Text_IO;
 
 package body Leander.Repl is
@@ -40,25 +41,23 @@ package body Leander.Repl is
                end if;
             else
                declare
-                  T : constant String := Handle.Infer_Type (Line);
+                  use Ada.Strings.Unbounded;
+                  T      : constant String := Handle.Infer_Type (Line);
+                  Is_IO  : constant Boolean :=
+                             Ada.Strings.Fixed.Index (T, "IO") > 0;
+                  Result : constant Leander.Outcome :=
+                             Handle.Try_Execute
+                               (if Is_IO then Line
+                                else "print (" & Line & ")");
                begin
-                  if Ada.Strings.Fixed.Index (T, "IO") > 0 then
-                     declare
-                        Result : constant String :=
-                                   Handle.Evaluate ("runIO (" & Line & ")");
-                     begin
-                        if T /= "IO ()" then
-                           Put_Line (Result);
-                        end if;
-                     end;
-                  else
-                     declare
-                        Result : constant String :=
-                                   Handle.Evaluate
-                                     ("runIO (print (" & Line & "))");
-                     begin
-                        pragma Unreferenced (Result);
-                     end;
+                  if Result.Succeeded then
+                     if Is_IO and then T /= "IO ()" then
+                        Put_Line (To_String (Result.Value));
+                     end if;
+                  elsif Result.Kind /= Leander.Compile_Failure then
+                     --  A compile failure has been reported already. After
+                     --  any failure, the handle carries on.
+                     Put_Line (Standard_Error, To_String (Result.Message));
                   end if;
                end;
             end if;
@@ -66,16 +65,12 @@ package body Leander.Repl is
             when Leander.Compile_Error =>
                --  Already reported; carry on with the next line.
                null;
-            when E : Leander.Runtime_Error =>
+            when E : others =>
+               --  From :type or :compile, which raise.
                Put_Line
-                 (Standard_Error, Ada.Exceptions.Exception_Message (E));
-
-               --  An error raised inside a primitive leaves the machine
-               --  mid-evaluation, and Skit cannot yet recover from that
-               --  (blancolioni/skit#36).
-               --  The REPL holds nothing but the Prelude, so start again.
-               Handle.Close;
-               Handle := Leander.Create (Core_Size);
+                 (Standard_Error,
+                  Ada.Exceptions.Exception_Name (E) & ": "
+                  & Ada.Exceptions.Exception_Message (E));
          end;
       end loop;
       Handle.Close;

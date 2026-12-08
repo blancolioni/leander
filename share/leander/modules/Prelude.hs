@@ -1049,7 +1049,14 @@ appendFile path s = openFileMode path 2 >>= \h -> mapM_ (hPutChar h) s >> hClose
 runIO :: IO a -> a
 runIO a = case unIO a 1 of
             IOSuccess x w -> seq w x
-            IOFailure e w -> seq w (error (show e))
+            IOFailure e w -> seq w (ioFailure (show e))
+
+--  Like error, but marked, with a code no Char has, as an IOError that
+--  nothing caught, so that a host can tell the two apart (#194).
+ioFailure :: [Char] -> a
+ioFailure s =
+  #errorRaise (foldl' (\count c -> #errorChar c count)
+                      (#errorChar (#primIntToChar (negate 2)) 0) s)
 
 -- Tuple instances.  The Report asks for them up to size 15 (section
 -- 6.1.4); they stop at 7 here because each one adds to the time it
