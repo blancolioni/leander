@@ -498,7 +498,7 @@ package body Leander.Parser.Modules is
       --  visible from another. Load_Module_By_Name saves and restores it
       --  alongside the environment, which is what makes a module loaded
       --  partway through another module's parse safe.
-      Context.Set_Scope (Leander.Scopes.New_Scope);
+      Context.Set_Scope (Leander.Scopes.New_Scope (Name));
 
       if Tok = Tok_Left_Paren then
          Export_Loc := Current_Source_Location;
@@ -594,7 +594,7 @@ package body Leander.Parser.Modules is
          Imports : constant Leander.Images.Import_Array := Item.Imports;
       begin
          Context.New_Environment (Env);
-         Context.Set_Scope (Leander.Scopes.New_Scope);
+         Context.Set_Scope (Leander.Scopes.New_Scope (Name));
 
          --  The imports are made as the source makes them, so that the
          --  module holds what it would have held, and so that they are

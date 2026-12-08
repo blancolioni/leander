@@ -18,6 +18,15 @@ package Leander.Parser is
      (This : in out Parse_Context'Class;
       Env  : Leander.Environment.Reference);
 
+   procedure Enter_Module
+     (This : in out Parse_Context'Class;
+      Env  : Leander.Environment.Reference);
+   --  Parse in the loaded module Env from now on: in its environment, and
+   --  with the scope table it was parsed with, so that an expression reads
+   --  names as the module did -- its own name qualifying its own, for one
+   --  (#221). When Env is not the current module of its name, there is no
+   --  scope table, and qualified names are left as written.
+
    function Environment
      (This : Parse_Context'Class)
       return Leander.Environment.Reference;

@@ -411,6 +411,11 @@ package body Leander.Tests.Integration is
       Test_Eval ("let x = 3 in x + 1", "Int", "4",
                  Handle);
 
+      --  The Prelude qualifies its own names, so an expression evaluated
+      --  in it may too (#221).
+      Test_Eval ("Prelude.foldr (+) 0 [1, 2, 3]", "Int", "6",
+                 Handle);
+
       --  Case expressions on Int
 
       Test_Eval
@@ -2765,6 +2770,12 @@ package body Leander.Tests.Integration is
          Modules_Root & "UseQualifiedOps.hs",
          "useQualifiedSections", "K",
          Handle);
+      --  A module may qualify its own names with its own (#221).
+      Test_Module
+        ("module: names qualified with the module's own name",
+         Modules_Root & "SelfQual.hs",
+         "selfQualValues", "K",
+         Handle);
       Test_Module
         ("module: a module's own lookup uses the Prelude's",
          Modules_Root & "OwnPreludeNames.hs",
@@ -2935,6 +2946,10 @@ package body Leander.Tests.Integration is
       Test_Module_Fails
         ("module: a built-in type is only the Prelude's to qualify",
          Modules_Root & "bad/BadQualifiedPrimitive.hs");
+
+      Test_Module_Fails
+        ("module: a missing name qualified by its own module is reported",
+         Modules_Root & "bad/BadSelfQualified.hs");
 
       Test_Module_Fails
         ("module: a qualified Prelude import brings in nothing bare",

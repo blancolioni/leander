@@ -120,9 +120,12 @@ package body Leander.Parser.Types is
                        (Loc, Context.Environment.Synonym_Key (Key));
                   else
                      --  Not a type in scope, yet: it may be declared
-                     --  further down. A qualified name has been checked
-                     --  already, against the module it names.
-                     if Written = Simple and then Context.Scope /= null then
+                     --  further down. A name qualified by an import has
+                     --  been checked already, against the module it
+                     --  names; one qualified by this module's own name
+                     --  resolves to the bare name, and is checked as that
+                     --  is (#221).
+                     if Key = Simple and then Context.Scope /= null then
                         Context.Scope.Defer_Type (Key, Loc);
                      end if;
                      return Constructor (Loc, Key);

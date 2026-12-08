@@ -19,7 +19,9 @@ package Leander.Scopes is
    type Instance is tagged limited private;
    type Reference is access all Instance;
 
-   function New_Scope return Reference;
+   function New_Scope (Self : String) return Reference;
+   --  The scope table of module Self, which may qualify its own names
+   --  with its own name (Haskell 2010, section 5.5.1; #221).
 
    type Name_Space is
      (Value_Space, Constructor_Space, Type_Space, Class_Space);
@@ -98,6 +100,7 @@ private
 
    type Instance is tagged limited
       record
+         Self           : Unbounded_String;
          Modules        : Module_Maps.Map;
          Deferred_Types : Deferred_Type_Vectors.Vector;
       end record;
