@@ -149,6 +149,11 @@ package Leander.Parser is
 
 private
 
+   Layout_Indent : Natural := 0;
+   --  The column of the items of the innermost layout block being parsed
+   --  (Sequences.Parse_Sequence), or 0 inside explicit braces or none. A
+   --  token no further right than it begins the block's next item.
+
    function Is_Alphanumeric_Identifier (Name : String) return Boolean;
    function Is_Symbolic_Identifier (Name : String) return Boolean;
    function Is_Constructor (Name : String) return Boolean;

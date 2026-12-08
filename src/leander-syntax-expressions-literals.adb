@@ -35,6 +35,31 @@ package body Leander.Syntax.Expressions.Literals is
       end case;
    end To_Core;
 
+   ---------------------
+   -- Negated_Literal --
+   ---------------------
+
+   overriding function Negated_Literal
+     (This : Instance)
+      return Reference
+   is
+      use Ada.Strings.Unbounded;
+      Image : constant String := To_String (This.Image);
+      Other : constant String :=
+                (if Image /= "" and then Image (Image'First) = '-'
+                 then Image (Image'First + 1 .. Image'Last)
+                 else "-" & Image);
+   begin
+      case This.Class is
+         when Integer_Literal =>
+            return Integer_Literal (This.Location, Other);
+         when Float_Literal =>
+            return Float_Literal (This.Location, Other);
+         when Character_Literal | String_Literal =>
+            return null;
+      end case;
+   end Negated_Literal;
+
    ----------------
    -- To_Pattern --
    ----------------

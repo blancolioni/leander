@@ -12,9 +12,11 @@ package body Leander.Parser.Sequences is
       On_Parsed : not null access
         procedure (Element : Element_Type))
    is
+      Enclosing : constant Natural := Layout_Indent;
    begin
       if Tok = Tok_Left_Brace then
          Scan;
+         Layout_Indent := 0;
          while At_Element loop
             declare
                E : constant Element_Type := Parse (Context);
@@ -30,6 +32,7 @@ package body Leander.Parser.Sequences is
                end if;
             end;
          end loop;
+         Layout_Indent := Enclosing;
          if Tok = Tok_Right_Brace then
             Scan;
          else
@@ -39,6 +42,7 @@ package body Leander.Parser.Sequences is
          declare
             Indent : constant Positive := Tok_Indent;
          begin
+            Layout_Indent := Indent;
             while Tok_Indent >= Indent
               and then At_Element
             loop
@@ -48,10 +52,15 @@ package body Leander.Parser.Sequences is
                   On_Parsed (E);
                end;
             end loop;
+            Layout_Indent := Enclosing;
          end;
       else
          Error ("expected " & Element_Name);
       end if;
+   exception
+      when others =>
+         Layout_Indent := Enclosing;
+         raise;
    end Parse_Sequence;
 
 end Leander.Parser.Sequences;

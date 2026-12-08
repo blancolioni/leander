@@ -154,11 +154,19 @@ package body Leander.Parser.Expressions is
       Fail      : Leander.Syntax.Expressions.Reference)
       return Leander.Syntax.Expressions.Reference;
 
+   function At_Case_Alt return Boolean
+   is (At_Atomic_Expression
+       or else (At_Operator and then Tok_Text = "-"
+                and then Next_Tok in Tok_Integer_Literal
+                                   | Tok_Float_Literal));
+   --  A case alternative starts with a pattern, which may be a negative
+   --  literal (Haskell 2010, section 3.17; #205).
+
    package Case_Alt_Parser is
      new Leander.Parser.Sequences
        (Element_Name => "alt",
         Element_Type => Case_Alt_Record,
-        At_Element   => At_Atomic_Expression,
+        At_Element   => At_Case_Alt,
         Parse        => Parse_Case_Alt);
 
    package Expression_Lists is
@@ -895,7 +903,12 @@ package body Leander.Parser.Expressions is
             end;
          end if;
 
-         if At_Infix_Operator then
+         --  "(- e)" is a negation, not a right section (section 3.5):
+         --  only "(-)" is the operator.
+         if At_Infix_Operator
+           and then not (At_Operator and then Tok_Text = "-"
+                         and then Next_Tok /= Tok_Right_Paren)
+         then
             declare
                Qualified : constant Boolean := not At_Operator;
                Name      : constant String := Scan_Infix_Operator (Context);
@@ -1168,6 +1181,21 @@ package body Leander.Parser.Expressions is
       Operator_Stack : Operator_Stacks.List;
       Value_Stack    : Expression_Stacks.List;
 
+      Negation : constant String := "-prefix";
+      --  Prefix minus on the operator stack (Haskell 2010, section 3.4;
+      --  #205). It is no operator's name: no operator starts with "-"
+      --  and goes on with a letter.
+
+      function Fixity (Op_Name : String) return Fixity_Record
+      is (if Op_Name = Negation
+          then (Associativity => Left, Priority => 6, Module => <>)
+          else Fixity_Of (Fixity_Key (Context, Op_Name)));
+      --  Negation has the fixity of infix minus, which section 3.4 gives
+      --  it whatever the Prelude's "-" has been given.
+
+      procedure Push_Operand;
+      --  An operand, with the prefix minus before it if there is one.
+
       procedure Pop_Operator;
 
       procedure Push_Operator
@@ -1183,15 +1211,30 @@ package body Leander.Parser.Expressions is
       procedure Pop_Operator is
          Op_Name  : constant String := Operator_Stack.Last_Element;
          Right    : constant Reference := Pop_Value;
-         Left     : constant Reference := Pop_Value;
-         Operator : constant Reference :=
-                      Operator_Expression (Left.Location, Op_Name);
       begin
          Operator_Stack.Delete_Last;
-         Push_Value (Application
-                     (Left.Location,
-                        Application
-                          (Left.Location, Operator, Left), Right));
+
+         if Op_Name = Negation then
+            declare
+               Literal : constant Reference := Right.Negated_Literal;
+            begin
+               Push_Value
+                 (if Literal /= null then Literal
+                  else Call ("negate", [Right]));
+            end;
+            return;
+         end if;
+
+         declare
+            Left     : constant Reference := Pop_Value;
+            Operator : constant Reference :=
+                         Operator_Expression (Left.Location, Op_Name);
+         begin
+            Push_Value (Application
+                        (Left.Location,
+                           Application
+                             (Left.Location, Operator, Left), Right));
+         end;
       end Pop_Operator;
 
       ---------------
@@ -1216,16 +1259,14 @@ package body Leander.Parser.Expressions is
       procedure Push_Operator
         (Op_Name : String)
       is
-         Op_Fixity : constant Fixity_Record :=
-                       Fixity_Of (Fixity_Key (Context, Op_Name));
+         Op_Fixity : constant Fixity_Record := Fixity (Op_Name);
       begin
 
          while not Operator_Stack.Is_Empty loop
             declare
                Top        : constant String :=
                               Operator_Stack.Last_Element;
-               Top_Fixity : constant Fixity_Record :=
-                              Fixity_Of (Fixity_Key (Context, Top));
+               Top_Fixity : constant Fixity_Record := Fixity (Top);
                Pop        : Boolean;
             begin
                Pop :=
@@ -1245,6 +1286,31 @@ package body Leander.Parser.Expressions is
          Operator_Stack.Append (Op_Name);
       end Push_Operator;
 
+      ------------------
+      -- Push_Operand --
+      ------------------
+
+      procedure Push_Operand is
+      begin
+         if At_Operator and then Tok_Text = "-" then
+            --  Section 10.6: a negation may follow only an operator that
+            --  binds less tightly than it, so "a * - b" and "a + - b"
+            --  need parentheses, as "a * (- b)".
+            if not Operator_Stack.Is_Empty
+              and then Fixity (Operator_Stack.Last_Element).Priority >= 6
+            then
+               Error ("a negation can't follow '"
+                      & (if Operator_Stack.Last_Element = Negation
+                         then "-" else Operator_Stack.Last_Element)
+                      & "' unless it is in parentheses");
+            end if;
+            Scan;
+            Operator_Stack.Append (Negation);
+         end if;
+
+         Push_Value (Parse_Left_Expression (Context));
+      end Push_Operand;
+
       ----------------
       -- Push_Value --
       ----------------
@@ -1258,9 +1324,13 @@ package body Leander.Parser.Expressions is
 
       Section_Operator := Ada.Strings.Unbounded.Null_Unbounded_String;
 
-      Push_Value (Parse_Left_Expression (Context));
+      Push_Operand;
 
-      while At_Infix_Operator loop
+      --  An operator no further right than the items of the enclosing
+      --  layout block begins the next item, as the layout rule's
+      --  implicit ';' would make it: "-2" in a case alternative below
+      --  "-1 -> 100" is a pattern, not "- 2" (#205).
+      while At_Infix_Operator and then Tok_Indent > Layout_Indent loop
          declare
             Name     : constant String := Scan_Infix_Operator (Context);
          begin
@@ -1279,7 +1349,7 @@ package body Leander.Parser.Expressions is
                exit;
             end if;
 
-            Push_Value (Parse_Left_Expression (Context));
+            Push_Operand;
          end;
       end loop;
 

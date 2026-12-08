@@ -23,8 +23,8 @@ Last checked against `f17c29c` (2026-10-09), by running each form through
 | Char literals | ✅ | Latin-1 only. On Windows, `leander -e "'a'"` loses the quotes before leander sees them (GNAT's runtime strips a leading quote pair from an argument); the same literal in a source file is fine. |
 | String literals | ✅ | Latin-1 only. |
 | Escape sequences | ✅ | All of Report 2.6: `\a \b \f \n \r \t \v \\ \" \'`, ASCII control names (`\SOH`, longest match), `\^A`, `\65`/`\x41`/`\o101`, and in strings `\&` and gaps, including gaps across lines. A code above 255 is rejected. |
-| Negative literals | ❌ | `-` is a binary operator only; Prelude spells it `0 - x`. |
-| Layout / offside rule | 🟡 | Ad-hoc per-construct indent checks; no real layout algorithm, no virtual braces, no parse-error close. |
+| Negative literals | ✅ | `-1` is prefix negation (see Expressions). Written on a literal, it is a negative literal, so `f (-1) = ...` and a case alternative `-1 -> ...` are negative literal patterns (section 3.17; #205). |
+| Layout / offside rule | 🟡 | Ad-hoc per-construct indent checks; no real layout algorithm, no virtual braces, no parse-error close. An infix operator no further right than the items of the enclosing block starts the next item (#205). |
 | Explicit braces / semicolons | ✅ | |
 | Line comments `--` | ✅ | Per the Report, `-->` and the like are operators, not comments. |
 | Block comments `{- -}` | ✅ | Nested. Pragmas (`{-# … #-}`) are skipped as comments. |
@@ -38,7 +38,7 @@ Last checked against `f17c29c` (2026-10-09), by running each form through
 | Lambda | ✅ | Any number of atomic patterns: `\x y -> e`, `\(a,b) -> e`, `\(Just x) _ -> e`. Patterns may nest. |
 | Application | ✅ | |
 | Operator sections | 🟡 | Right sections `(op e)`, backtick sections `` (`div` 2) `` and bare `(op)` work. **Left sections `(e op)` fail to parse.** |
-| Unary negation | ❌ | `(-1)` mis-parses as a right section, so it is a function. Use `negate`. |
+| Unary negation | ✅ | `- e` is `negate e`, at the precedence of infix `-`: `- 2 * 3` is `negate (2 * 3)`. After an operator of precedence 6 or more it needs parentheses (`a * (- b)`), as section 10.6 has it. `(- e)` is a negation, not a section; the right section is `(subtract e)` (#205). |
 | `let` / `where` | 🟡 | Both work on bindings, including recursive local functions. `where` does **not** work on case alternatives (syntax error). |
 | `if`/`then`/`else` | ✅ | |
 | `case` | 🟡 | Works, guards included. No `where` on alternatives. |

@@ -20,6 +20,14 @@ package Leander.Syntax.Expressions is
      (This : Instance)
       return Leander.Syntax.Patterns.Reference;
 
+   function Negated_Literal
+     (This : Instance)
+      return Reference;
+   --  When This is a numeric literal, the literal with the opposite sign;
+   --  otherwise null. A prefix minus on a literal is written as a negative
+   --  literal (#205), which is what Haskell 2010's negative literal
+   --  patterns are (section 3.17), and means the same as an expression.
+
    function Variable
      (Location : Leander.Source.Source_Location;
       Name     : String)
@@ -131,5 +139,10 @@ private
      (This : Instance)
       return Leander.Syntax.Patterns.Reference
    is (raise Constraint_Error with "invalid pattern");
+
+   function Negated_Literal
+     (This : Instance)
+      return Reference
+   is (null);
 
 end Leander.Syntax.Expressions;

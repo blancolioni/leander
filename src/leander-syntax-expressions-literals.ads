@@ -42,6 +42,10 @@ private
      (This : Instance)
       return Leander.Syntax.Patterns.Reference;
 
+   overriding function Negated_Literal
+     (This : Instance)
+      return Reference;
+
    function Allocate
      (This : Instance'Class)
       return Reference
