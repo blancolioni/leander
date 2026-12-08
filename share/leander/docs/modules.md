@@ -238,8 +238,12 @@ a module writes its own, so `import Prelude ()` cannot restrict it.
 - A module's `.skix` embeds everything reachable from its exports by graph
   reachability, including the Prelude cells it uses. Not a regression, but
   a visible size problem now that any module can be dumped.
-- Staleness is decided by mtime alone, so editing a module's export list
-  against a newer-but-stale `.skix` loads the old set. No `.skix` is
+- A `.skix` is used only for exactly the source it records: the source's
+  full name, size and modification time, in the `__leander_meta__` payload
+  (version 4, #183). An image from another file, from another version of
+  this one, or from before the record existed is ignored, and the source
+  compiled instead. An edit that leaves both the size and the time as they
+  were would go unnoticed; there is no hash of the contents. No `.skix` is
   committed.
 
 ## Key source files

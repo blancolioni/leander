@@ -1,6 +1,11 @@
 with Ada.Directories;
 with Ada.Exceptions;
 with Ada.Streams;
+with Ada.Strings.Unbounded;
+with Ada.Text_IO;
+with Interfaces;
+
+with GNAT.OS_Lib;
 
 with Leander.Byte_Buffers;
 
@@ -10,6 +15,7 @@ with Leander.Core.Type_Synonyms;
 with Leander.Data_Types;
 with Leander.Data_Types.Serialize;
 with Leander.Environment;
+with Leander.Handles;
 with Leander.Primitives;
 with Leander.Resources;
 
@@ -26,13 +32,19 @@ package body Leander.Tests.Images is
 
    procedure Test_Export_Round_Trip;
 
+   procedure Test_Source_Record;
+   --  An image is loaded only for exactly the source it records (#183).
+
+   Prelude_Source : constant String :=
+                      Leander.Resources.Resource_Path & "modules/Prelude.hs";
+
    procedure Run_Tests is
       Path : constant String := "test_prelude.skix";
    begin
       declare
          H : Leander.Handle := Leander.Create;
       begin
-         H.Dump_Module (Path, "Prelude");
+         H.Dump_Module (Path, Prelude_Source, "Prelude");
          H.Close;
       end;
 
@@ -157,7 +169,9 @@ package body Leander.Tests.Images is
          begin
             H.Load_Module
               ("./share/leander/tests/integration/test_18_newtype.hs");
-            H.Dump_Module (NT_Path, "test_18_newtype");
+            H.Dump_Module
+              (NT_Path, "./share/leander/tests/integration/test_18_newtype.hs",
+               "test_18_newtype");
             H.Close;
          end;
 
@@ -233,7 +247,9 @@ package body Leander.Tests.Images is
          begin
             H.Load_Module
               ("./share/leander/tests/integration/test_51_records.hs");
-            H.Dump_Module (Rec_Path, "test_51_records");
+            H.Dump_Module
+              (Rec_Path, "./share/leander/tests/integration/test_51_records.hs",
+               "test_51_records");
             H.Close;
          end;
 
@@ -280,9 +296,13 @@ package body Leander.Tests.Images is
          declare
             H1 : Leander.Handle := Leander.Create;
          begin
-            H1.Dump_Module (Image_Path, "Prelude");
+            H1.Dump_Module (Image_Path, Prelude_Source, "Prelude");
             H1.Close;
          end;
+
+         Test ("Prelude.skix: the image is for this Prelude.hs",
+               Leander.Handles.Image_Matches_Source
+                 (Image_Path, Prelude_Source));
 
          --  A type synonym is erased before anything runs, so an image's
          --  values hold no trace of one; it travels as its own annotation
@@ -363,6 +383,7 @@ package body Leander.Tests.Images is
       end;
 
       Test_Export_Round_Trip;
+      Test_Source_Record;
    end Run_Tests;
 
    -----------------------------
@@ -370,8 +391,12 @@ package body Leander.Tests.Images is
    -----------------------------
 
    procedure Test_Export_Round_Trip is
-      Path : constant String := "test_hidden.skix";
-      Hr   : Skit.Handles.Handle;
+      Path   : constant String := "test_hidden.skix";
+      Source : constant String :=
+                 "./share/leander/tests/integration/modules/Hidden.hs";
+      Hr     : Skit.Handles.Handle;
+
+      Recorded_Name : Boolean := False;
 
       Saw_Meta   : Boolean := False;
       Restricted : Boolean := False;
@@ -402,7 +427,23 @@ package body Leander.Tests.Images is
          --  Decoded by hand rather than through Try_Load_Image, which
          --  only ever runs for the Prelude: what is under test is the
          --  payload itself.
-         if BB.Get_U8 (Bytes, C) = 3 then
+         if BB.Get_U8 (Bytes, C) = 4 then
+            --  The source record (#183): its full name, then its size, the
+            --  date and the nanoseconds of its modification time.
+            Recorded_Name :=
+              BB.Get_String (Bytes, C) = Ada.Directories.Full_Name (Source);
+            declare
+               Size        : constant Interfaces.Unsigned_64 :=
+                               BB.Get_U64 (Bytes, C);
+               Year        : constant Natural := BB.Get_U32 (Bytes, C);
+               Month       : constant Natural := BB.Get_U8 (Bytes, C);
+               Day         : constant Natural := BB.Get_U8 (Bytes, C);
+               Nanoseconds : constant Interfaces.Unsigned_64 :=
+                               BB.Get_U64 (Bytes, C);
+            begin
+               pragma Unreferenced (Size, Year, Month, Day, Nanoseconds);
+            end;
+
             Restricted := BB.Get_U8 (Bytes, C) = 0;
 
             --  The type names, then the value names (#140): "visible" is
@@ -432,9 +473,8 @@ package body Leander.Tests.Images is
       declare
          H : Leander.Handle := Leander.Create;
       begin
-         H.Load_Module
-           ("./share/leander/tests/integration/modules/Hidden.hs");
-         H.Dump_Module (Path, "Hidden");
+         H.Load_Module (Source);
+         H.Dump_Module (Path, Source, "Hidden");
          H.Close;
       end;
 
@@ -449,6 +489,7 @@ package body Leander.Tests.Images is
       Skit.Handles.Images.Read (Hr, Path, On_Annotation'Access);
 
       Test ("skix: a module's meta payload is present", Saw_Meta);
+      Test ("skix: the payload names the module's source", Recorded_Name);
       Test ("skix: an export list survives the image", Restricted);
       Test ("skix: an exported name is in the restored list", Has_Public);
       Test ("skix: an unexported name is not", not Has_Secret);
@@ -461,5 +502,130 @@ package body Leander.Tests.Images is
          Error ("skix: export round trip",
                 Ada.Exceptions.Exception_Message (E));
    end Test_Export_Round_Trip;
+
+   ------------------------
+   -- Test_Source_Record --
+   ------------------------
+
+   procedure Test_Source_Record is
+      Source : constant String := "test_source_record.hs";
+      Other  : constant String := "test_source_record_other.hs";
+      Image  : constant String := "test_source_record.skix";
+      Bare   : constant String := "test_source_record_bare.skix";
+      Module : constant String :=
+                 "./share/leander/tests/integration/modules/Hidden.hs";
+
+      procedure Write_Text (Path, Text : String);
+      --  Replace the file at Path with Text.
+
+      function Matches (Path : String := Source) return Boolean
+      is (Leander.Handles.Image_Matches_Source (Image, Path));
+
+      procedure Set_Time (Path : String; Time : GNAT.OS_Lib.OS_Time);
+
+      procedure Remove (Path : String);
+
+      ------------
+      -- Remove --
+      ------------
+
+      procedure Remove (Path : String) is
+      begin
+         if Ada.Directories.Exists (Path) then
+            Ada.Directories.Delete_File (Path);
+         end if;
+      end Remove;
+
+      ----------------
+      -- Write_Text --
+      ----------------
+
+      procedure Write_Text (Path, Text : String) is
+         File : Ada.Text_IO.File_Type;
+      begin
+         Ada.Text_IO.Create (File, Ada.Text_IO.Out_File, Path);
+         Ada.Text_IO.Put (File, Text);
+         Ada.Text_IO.Close (File);
+      end Write_Text;
+
+      --------------
+      -- Set_Time --
+      --------------
+
+      procedure Set_Time (Path : String; Time : GNAT.OS_Lib.OS_Time) is
+      begin
+         GNAT.OS_Lib.Set_File_Last_Modify_Time_Stamp (Path, Time);
+      end Set_Time;
+
+      Written : GNAT.OS_Lib.OS_Time;
+
+   begin
+      --  The image's contents are some other module's: only the source
+      --  it records is under test.
+      --  GNAT.OS_Lib sets a file's time only in whole seconds, while
+      --  Ada.Directories reads it more finely. Setting it once before the
+      --  image records it makes it a time that Set_Time can put back
+      --  exactly, so that each check below changes only what it says.
+      Write_Text (Source, "-- one");
+      Written := GNAT.OS_Lib.File_Time_Stamp (Source);
+      Set_Time (Source, Written);
+      declare
+         H : Leander.Handle := Leander.Create;
+      begin
+         H.Load_Module (Module);
+         H.Dump_Module (Image, Source, "Hidden");
+         H.Close;
+      end;
+
+      Test ("source record: an image is for its own source", Matches);
+
+      Write_Text (Other, "-- one");
+      Set_Time (Other, Written);
+      Test ("source record: not for another file of the same contents",
+            not Matches (Other));
+
+      Write_Text (Source, "-- one more");
+      Set_Time (Source, Written);
+      Test ("source record: not after the source changes size",
+            not Matches);
+
+      Write_Text (Source, "-- one");
+      Set_Time (Source, Written);
+      Test ("source record: again once it is as it was", Matches);
+
+      --  A newer file, of the same size. A file system may keep times
+      --  only to the second, so wait for the next one.
+      delay 1.1;
+      Write_Text (Source, "-- two");
+      Test ("source record: not after the source is rewritten",
+            not Matches);
+
+      --  An image with no meta payload at all, as Skit writes one with no
+      --  annotations, records no source.
+      declare
+         Hw : constant Skit.Handles.Handle :=
+                Skit.Handles.New_Handle (Core_Size => 1024);
+      begin
+         Hw.Bind ("n", Skit.To_Object (7));
+         Skit.Handles.Images.Write
+           (Hw, Bare, [1 => Ada.Strings.Unbounded.To_Unbounded_String ("n")]);
+      end;
+      Test ("source record: not for an image that records none",
+            not Leander.Handles.Image_Matches_Source (Bare, Source));
+      Test ("source record: not for an image that isn't there",
+            not Leander.Handles.Image_Matches_Source
+                  ("no_such_image.skix", Source));
+      Test ("source record: not for a source that isn't there",
+            not Leander.Handles.Image_Matches_Source
+                  (Image, "no_such_source.hs"));
+
+      Remove (Source);
+      Remove (Other);
+      Remove (Image);
+      Remove (Bare);
+   exception
+      when E : others =>
+         Error ("source record", Ada.Exceptions.Exception_Message (E));
+   end Test_Source_Record;
 
 end Leander.Tests.Images;

@@ -5,6 +5,7 @@ with Ada.Directories;
 with Ada.Streams;
 with Ada.Strings.Hash;
 with Ada.Text_IO;
+with Interfaces;
 with Leander.Byte_Buffers;
 with Leander.Calculus;
 
@@ -55,12 +56,16 @@ package body Leander.Handles is
    Synonym_Prefix  : constant String := "synonym:";
    Meta_Prefix     : constant String := "__leander_meta__:";
 
-   Meta_Version : constant := 3;
+   Meta_Version : constant := 4;
    --  1: a bare version byte, meaning only "this image covers everything".
    --  2: that byte followed by the module's export state.
    --  3: as 2, with the export list split into its type names and its
    --     value names (#140). A version 2 list cannot say which a name
    --     was, so such an image falls back to the source.
+   --  4: the version byte, then the source the image was compiled from
+   --     (Source_Record), then the export state as in 3 (#183). An image is
+   --     loaded only for exactly that source, so an image of any earlier
+   --     version, which records none, falls back to the source.
    --
    --  The export state extends this payload rather than taking a prefix of
    --  its own on purpose. A reader that predates it ignores the bytes
@@ -73,6 +78,16 @@ package body Leander.Handles is
    function Has_Prefix (S, Prefix : String) return Boolean
    is (S'Length >= Prefix'Length
        and then S (S'First .. S'First + Prefix'Length - 1) = Prefix);
+
+   function Source_Record
+     (Source_Path : String)
+      return Ada.Streams.Stream_Element_Array;
+   --  Source_Path's full name, size and modification time, as a version 4
+   --  meta payload carries them after its version byte. An image is for a
+   --  source only if its record is exactly this one, so it is compared as
+   --  bytes and never decoded. The time is as Ada.Calendar.Split gives it,
+   --  to the nanosecond: Ada.Calendar is all it needs, which matters on a
+   --  host whose runtime has little more (Rose).
 
    function Img (N : Natural) return String;
    --  Natural'Image has a leading blank for the sign position; strip it so
@@ -473,6 +488,7 @@ package body Leander.Handles is
    procedure Dump_Module
      (This        : in out Instance'Class;
       Path        : String;
+      Source_Path : String;
       Module_Name : String := "module")
    is
       use Ada.Strings.Unbounded;
@@ -512,6 +528,9 @@ package body Leander.Handles is
                W : Leander.Byte_Buffers.Writer;
             begin
                W.Put_U8 (Meta_Version);
+               for B of Source_Record (Source_Path) loop
+                  W.Put_U8 (Natural (B));
+               end loop;
                W.Put_U8 (Boolean'Pos (This.Env.Exports_Everything));
                for Space in Leander.Environment.Export_Space loop
                   declare
@@ -1242,8 +1261,6 @@ package body Leander.Handles is
       Full_Coverage : out Boolean)
       return Boolean
    is
-      use type Ada.Calendar.Time;
-
       Image_Path : constant String :=
                      Ada.Directories.Compose
                        (Ada.Directories.Containing_Directory
@@ -1271,6 +1288,10 @@ package body Leander.Handles is
       Pending_Classes    : Type_Class_Vectors.Vector;
       Pending_Instances  : Type_Instance_Vectors.Vector;
 
+      Record_Length : Ada.Streams.Stream_Element_Offset := 0;
+      --  The length of the source record, which Image_Matches_Source has
+      --  already compared and On_Annotation skips.
+
       procedure On_Annotation
         (Export_Name : String;
          Bytes       : Ada.Streams.Stream_Element_Array);
@@ -1288,41 +1309,27 @@ package body Leander.Handles is
             --  Unlike the datatype/class/instance annotations, which have
             --  to wait until every annotation has been read and bucketed,
             --  export state depends on nothing and is applied here.
+            --  Image_Matches_Source has already seen that this is a
+            --  version 4 payload for this very source, so only the export
+            --  state after the record is left to read.
             declare
                package BB renames Leander.Byte_Buffers;
-               C : BB.Offset := Bytes'First;
+               use type Ada.Streams.Stream_Element_Offset;
+               C : BB.Offset := Bytes'First + 1 + Record_Length;
             begin
-               if Bytes'Length = 0 then
-                  Full_Coverage := True;
-               else
-                  case BB.Get_U8 (Bytes, C) is
-                     when 1 =>
-                        --  A values-and-schemes image from before export
-                        --  lists existed: it exports all it declares.
-                        Full_Coverage := True;
-                     when Meta_Version =>
-                        Full_Coverage := True;
-                        if BB.Get_U8 (Bytes, C) = 0 then
-                           Env.Start_Exports;
-                           for Space in Leander.Environment.Export_Space loop
-                              declare
-                                 Count : constant Natural :=
-                                           BB.Get_U32 (Bytes, C);
-                              begin
-                                 for I in 1 .. Count loop
-                                    Env.Add_Export
-                                      (BB.Get_String (Bytes, C), Space);
-                                 end loop;
-                              end;
-                           end loop;
-                        end if;
-                     when others =>
-                        --  A format from the future. Leaving Full_Coverage
-                        --  alone falls back to the source, which is the
-                        --  safe reading of an image we cannot fully
-                        --  understand.
-                        null;
-                  end case;
+               Full_Coverage := True;
+               if BB.Get_U8 (Bytes, C) = 0 then
+                  Env.Start_Exports;
+                  for Space in Leander.Environment.Export_Space loop
+                     declare
+                        Count : constant Natural := BB.Get_U32 (Bytes, C);
+                     begin
+                        for I in 1 .. Count loop
+                           Env.Add_Export
+                             (BB.Get_String (Bytes, C), Space);
+                        end loop;
+                     end;
+                  end loop;
                end if;
             end;
          elsif Has_Prefix (Export_Name, Class_Prefix) then
@@ -1351,12 +1358,16 @@ package body Leander.Handles is
    begin
       Full_Coverage := False;
 
-      if not Ada.Directories.Exists (Image_Path)
-        or else Ada.Directories.Modification_Time (Image_Path)
-                  < Ada.Directories.Modification_Time (Source_Path)
-      then
+      --  Only an image written for this very source will do (#183): being
+      --  newer than it is not enough, once images are kept somewhere other
+      --  than beside their sources and two sources can share one, or a
+      --  source can be replaced by an older file. Checking reads only the
+      --  image's annotations, so a rejected image costs little, and
+      --  nothing has been loaded into the handle or Env when it is.
+      if not Image_Matches_Source (Image_Path, Source_Path) then
          return False;
       end if;
+      Record_Length := Source_Record (Source_Path)'Length;
 
       Skit.Handles.Images.Read
         (This.Skit_Handle, Image_Path, On_Annotation'Access);
@@ -1399,6 +1410,96 @@ package body Leander.Handles is
          Full_Coverage := False;
          return False;
    end Try_Load_Image;
+
+   -------------------
+   -- Source_Record --
+   -------------------
+
+   function Source_Record
+     (Source_Path : String)
+      return Ada.Streams.Stream_Element_Array
+   is
+      Time    : constant Ada.Calendar.Time :=
+                  Ada.Directories.Modification_Time (Source_Path);
+      Year    : Ada.Calendar.Year_Number;
+      Month   : Ada.Calendar.Month_Number;
+      Day     : Ada.Calendar.Day_Number;
+      Seconds : Ada.Calendar.Day_Duration;
+      Tick    : constant Duration := Duration'Small;
+      W       : Leander.Byte_Buffers.Writer;
+   begin
+      Ada.Calendar.Split (Time, Year, Month, Day, Seconds);
+      W.Put_String (Ada.Directories.Full_Name (Source_Path));
+      W.Put_U64
+        (Interfaces.Unsigned_64 (Ada.Directories.Size (Source_Path)));
+      W.Put_U32 (Year);
+      W.Put_U8 (Month);
+      W.Put_U8 (Day);
+      W.Put_U64 (Interfaces.Unsigned_64 (Long_Long_Integer (Seconds / Tick)));
+      return W.To_Bytes;
+   end Source_Record;
+
+   --------------------------
+   -- Image_Matches_Source --
+   --------------------------
+
+   function Image_Matches_Source
+     (Image_Path  : String;
+      Source_Path : String)
+      return Boolean
+   is
+   begin
+      if not Ada.Directories.Exists (Image_Path)
+        or else not Ada.Directories.Exists (Source_Path)
+      then
+         return False;
+      end if;
+
+      --  Declared here rather than in the function's own declarative
+      --  part, so that a source that cannot be read gives False through
+      --  the handler below rather than an exception.
+      declare
+         Expected : constant Ada.Streams.Stream_Element_Array :=
+                      Source_Record (Source_Path);
+         Matches  : Boolean := False;
+
+         procedure On_Annotation
+           (Export_Name : String;
+            Bytes       : Ada.Streams.Stream_Element_Array);
+
+         -------------------
+         -- On_Annotation --
+         -------------------
+
+         procedure On_Annotation
+           (Export_Name : String;
+            Bytes       : Ada.Streams.Stream_Element_Array)
+         is
+            use type Ada.Streams.Stream_Element_Array;
+            use type Ada.Streams.Stream_Element_Offset;
+         begin
+            if Has_Prefix (Export_Name, Meta_Prefix)
+              and then Bytes'Length > Expected'Length
+              and then Natural (Bytes (Bytes'First)) = Meta_Version
+            then
+               Matches :=
+                 Bytes (Bytes'First + 1 .. Bytes'First + Expected'Length)
+                   = Expected;
+            end if;
+         end On_Annotation;
+
+      begin
+         Skit.Handles.Images.Read_Annotations
+           (Image_Path, On_Annotation'Access);
+         return Matches;
+      end;
+   exception
+      when Skit.Handles.Images.Image_Error
+         | Ada.Directories.Name_Error
+         | Ada.Directories.Use_Error
+         =>
+         return False;
+   end Image_Matches_Source;
 
    ------------
    -- Set_IO --

@@ -1,5 +1,6 @@
 private with Ada.Containers.Vectors;
 with Ada.Streams;
+with Interfaces;
 
 package Leander.Byte_Buffers is
 
@@ -28,6 +29,10 @@ package Leander.Byte_Buffers is
      (This : in out Writer;
       X    : Natural);
 
+   procedure Put_U64
+     (This : in out Writer;
+      X    : Interfaces.Unsigned_64);
+
    procedure Put_String
      (This : in out Writer;
       S    : String);
@@ -45,6 +50,11 @@ package Leander.Byte_Buffers is
      (D : Byte_Array;
       C : in out Offset)
       return Natural;
+
+   function Get_U64
+     (D : Byte_Array;
+      C : in out Offset)
+      return Interfaces.Unsigned_64;
 
    function Get_String
      (D : Byte_Array;

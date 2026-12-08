@@ -43,6 +43,7 @@ package Leander.Handles is
    procedure Dump_Module
      (This        : in out Instance'Class;
       Path        : String;
+      Source_Path : String;
       Module_Name : String := "module");
    --  Compile every top-level binding of the current environment (forcing
    --  each through the same lazy Resolve path Evaluate/Compile already use,
@@ -52,6 +53,21 @@ package Leander.Handles is
    --  carries it as an opaque Annotations-section payload (see
    --  Leander.Core.Schemes.Serialize); an export without one (a name with
    --  no Type_Env entry) is written with no annotation.
+   --
+   --  Source_Path names the file the module was compiled from. The image
+   --  records its full name, size and modification time, and is loaded
+   --  later only for exactly that file (Image_Matches_Source).
+
+   function Image_Matches_Source
+     (Image_Path  : String;
+      Source_Path : String)
+      return Boolean;
+   --  Whether the image at Image_Path was written for Source_Path as it is
+   --  now: the same full name, size and modification time. False for an
+   --  image that records no source (one from before this check), one that
+   --  is unreadable, and one for another file or another version of this
+   --  one. Reads only the image's annotations, not its cells, so it is
+   --  cheap to ask before loading.
 
    function User_Data
      (This : Instance'Class)

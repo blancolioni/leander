@@ -64,7 +64,7 @@ begin
          H : Leander.Handle := Leander.Create (Core_Size);
       begin
          H.Load_Module (Source_Path);
-         H.Dump_Module (Image_Path, Module_Name);
+         H.Dump_Module (Image_Path, Source_Path, Module_Name);
          Ada.Text_IO.Put_Line ("Wrote " & Image_Path);
          H.Close;
       end;
