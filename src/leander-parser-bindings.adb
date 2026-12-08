@@ -132,9 +132,7 @@ package body Leander.Parser.Bindings is
             Scan;
             if not At_Identifier then
                Error ("expected an identifier");
-               while Tok_Indent > 1 loop
-                  Scan;
-               end loop;
+               Skip_Item;
                return;
             end if;
 
@@ -170,35 +168,7 @@ package body Leander.Parser.Bindings is
                     Leander.Syntax.Bindings.Empty;
                begin
                   Scan;
-                  if Tok = Tok_Left_Brace then
-                     Scan;
-                     loop
-                        Bindings.Parse_Binding (Context, Bs);
-                        if Tok = Tok_Semi then
-                           Scan;
-                        else
-                           exit;
-                        end if;
-                     end loop;
-                     if Tok = Tok_Right_Brace then
-                        Scan;
-                     else
-                        Error ("missing '}'");
-                     end if;
-                  else
-                     declare
-                        Indent : constant Positive := Tok_Indent;
-                     begin
-                        while Tok_Indent >= Indent loop
-                           if Bindings.At_Binding then
-                              Bindings.Parse_Binding (Context, Bs);
-                           else
-                              Error ("expected a binding");
-                              exit;
-                           end if;
-                        end loop;
-                     end;
-                  end if;
+                  Parse_Binding_Block (Context, Bs);
 
                   Expr := Syntax.Expressions.Let (Loc, Bs, Expr);
                end;
@@ -224,6 +194,27 @@ package body Leander.Parser.Bindings is
          raise Parse_Error;
       end if;
    end Parse_Binding;
+
+   -------------------------
+   -- Parse_Binding_Block --
+   -------------------------
+
+   procedure Parse_Binding_Block
+     (Context : Parse_Context'Class;
+      To      : Leander.Syntax.Bindings.Reference)
+   is
+   begin
+      Open_Block;
+      loop
+         while Tok = Tok_Semi loop
+            Scan;
+         end loop;
+         exit when not At_Binding;
+         Parse_Binding (Context, To);
+         exit when Tok /= Tok_Semi;
+      end loop;
+      Close_Block;
+   end Parse_Binding_Block;
 
    ---------------
    -- Parse_LHS --

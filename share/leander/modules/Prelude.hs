@@ -143,13 +143,13 @@ class  Enum a  where
         -- NOTE: these default methods only make sense for types  
         --       that map injectively into Int using fromEnum  
         --       and toEnum.  
-   succ             =  toEnum . (+1) . fromEnum  
-   pred             =  toEnum . (subtract 1) . fromEnum  
-   enumFrom x       =  map toEnum [fromEnum x ..]  
-   enumFromTo x y   =  map toEnum [fromEnum x .. fromEnum y]  
-   enumFromThen x y =  map toEnum [fromEnum x, fromEnum y ..]  
-   enumFromThenTo x y z =  
-                       map toEnum [fromEnum x, fromEnum y .. fromEnum z]
+    succ             =  toEnum . (+1) . fromEnum  
+    pred             =  toEnum . (subtract 1) . fromEnum  
+    enumFrom x       =  map toEnum [fromEnum x ..]  
+    enumFromTo x y   =  map toEnum [fromEnum x .. fromEnum y]  
+    enumFromThen x y =  map toEnum [fromEnum x, fromEnum y ..]  
+    enumFromThenTo x y z =  
+                        map toEnum [fromEnum x, fromEnum y .. fromEnum z]
                         
 class Bounded a where
     minBound :: a

@@ -509,12 +509,29 @@ package body Leander.Parser.Modules is
               [Tok_Identifier, Tok_Data, Tok_Type, Tok_Newtype,
                Tok_Class, Tok_Instance]);
 
+      --  The module's body is a block (Haskell 2010, section 5.1): its
+      --  imports, then its declarations, separated by semicolons that
+      --  are written or implied by layout. Parse_Declarations stops at
+      --  its closing brace.
+      Open_Block;
+
       declare
          Explicit_Prelude : Boolean := False;
       begin
+         while Tok = Tok_Semi loop
+            Scan;
+         end loop;
          while Tok = Tok_Import loop
             Parse_Import (Context, Env, From_Dir, Explicit_Prelude,
                           Imports);
+            if Tok = Tok_Semi then
+               while Tok = Tok_Semi loop
+                  Scan;
+               end loop;
+            elsif Tok not in Tok_Right_Brace | Tok_End_Of_File then
+               Error ("expected ';' after an import");
+               Skip_Item;
+            end if;
          end loop;
 
          --  Every module but the Prelude imports it, implicitly unless it
@@ -536,6 +553,7 @@ package body Leander.Parser.Modules is
 
       begin
          Declarations.Parse_Declarations (Context);
+         Close_Block;
 
          Expect (Tok_End_Of_File, Tok_End_Of_File);
 
@@ -749,9 +767,7 @@ package body Leander.Parser.Modules is
 
       if not At_Name then
          Error ("expected a module name");
-         while Tok_Indent > 1 loop
-            Scan;
-         end loop;
+         Skip_Item;
          return;
       end if;
 

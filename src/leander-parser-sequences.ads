@@ -9,5 +9,7 @@ package Leander.Parser.Sequences is
      (Context   : Parse_Context'Class;
       On_Parsed : not null access
         procedure (Element : Element_Type));
+   --  A block of elements, "{ e; ...; e }", whether its braces and
+   --  semicolons are written or implied by layout.
 
 end Leander.Parser.Sequences;

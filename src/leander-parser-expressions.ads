@@ -32,12 +32,10 @@ private package Leander.Parser.Expressions is
    --  "| g1, g2 Separator expr" guard arms.  Separator is Tok_Equal for a
    --  function equation and Tok_Right_Arrow for a case alternative.
    --
-   --  Arms are consumed greedily, across line breaks.  They have to be: the
-   --  layout-driven sequence drivers stop at any token that cannot start an
-   --  element, so a continuation line beginning with '|' would otherwise
-   --  close the enclosing declaration or alternative list rather than
-   --  continue this right-hand side.  Nothing else can begin with '|' here,
-   --  so being greedy is safe.
+   --  Arms are consumed greedily, across line breaks: an arm on a line of
+   --  its own is indented further than the item it belongs to, so layout
+   --  puts no ";" before it.  Nothing else can begin with '|' here, so
+   --  being greedy is safe.
 
    function Parse_Atomic_Expression
      (Context : Parse_Context'Class)
