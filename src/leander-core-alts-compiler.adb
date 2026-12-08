@@ -100,7 +100,7 @@ package body Leander.Core.Alts.Compiler is
          declare
             Con : constant Leander.Core.Conid := Pat_Type.Head;
             pragma Assert
-              (This.Env.Exists
+              (This.Env.Reaches
                  (Leander.Names.Leander_Name (Con),
                   Leander.Environment.Type_Constructor),
                "undefined constructor: "

@@ -1,3 +1,5 @@
+with Ada.Strings.Fixed;
+
 package body Leander.Data_Types is
 
    -----------------------
@@ -42,12 +44,27 @@ package body Leander.Data_Types is
       return Natural
    is
       use type Leander.Core.Conid;
+      Name : constant String := Core.To_String (Id);
+      Dot  : constant Natural :=
+               Ada.Strings.Fixed.Index (Name, ".", Ada.Strings.Backward);
    begin
       for I in 1 .. This.Con_Count loop
          if This.Cons (I).Con_Name = Id then
             return I;
          end if;
       end loop;
+
+      --  A constructor written qualified, as in a pattern "L.Square n",
+      --  arrives as the key the importer holds it under, while a data type
+      --  knows its constructors by their own names (#208).
+      if Dot > Name'First
+        and then Dot < Name'Last
+        and then Name (Name'First) in 'A' .. 'Z'
+      then
+         return This.Constructor_Index
+           (Core.To_Conid (Name (Dot + 1 .. Name'Last)));
+      end if;
+
       return 0;
    end Constructor_Index;
 
