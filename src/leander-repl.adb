@@ -14,14 +14,25 @@ package body Leander.Repl is
       Handle : Leander.Handle :=
                  Leander.Create (Core_Size);
    begin
-      while True loop
+      loop
          Put (Handle.Current_Environment & "> ");
          Flush;
+
+         --  The end of the input ends the session, as :quit does (#206).
+         --  The newline leaves whatever comes next off the prompt's line.
+         if End_Of_File then
+            New_Line;
+            exit;
+         end if;
+
          declare
             Line : constant String := Get_Line;
          begin
             exit when Line = ":quit";
-            if Line (Line'First) = ':' then
+            if Line'Length = 0 then
+               --  A blank line asks nothing.
+               null;
+            elsif Line (Line'First) = ':' then
                if Line = ":report" then
                   Handle.Report;
                elsif Line'Length > 6
