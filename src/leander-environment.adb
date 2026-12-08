@@ -106,6 +106,8 @@ package body Leander.Environment is
    overriding function Name (This : Instance) return String
    is (Leander.Names.To_String (This.Name));
 
+   overriding function Imported (This : Instance) return Reference_Array;
+
    function Module_Prefix (Name : Leander.Names.Leander_Name) return String;
    --  The prefix a module puts on its own names when another module
    --  imports them. Empty for the Prelude, which stays unprefixed so that
@@ -1524,6 +1526,24 @@ package body Leander.Environment is
    ------------
    -- Import --
    ------------
+
+   --------------
+   -- Imported --
+   --------------
+
+   overriding function Imported (This : Instance) return Reference_Array is
+   begin
+      return Result : Reference_Array (1 .. Natural (This.Imports.Length)) do
+         declare
+            Index : Natural := 0;
+         begin
+            for Env of This.Imports loop
+               Index := Index + 1;
+               Result (Index) := Env;
+            end loop;
+         end;
+      end return;
+   end Imported;
 
    overriding procedure Import
      (This    : in out Instance;

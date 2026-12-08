@@ -15,6 +15,7 @@ with Leander.Tests.Lexer;
 with Leander.Tests.Modules;
 with Leander.Tests.Images;
 with Leander.Tests.Prelude;
+with Leander.Tests.Reload;
 with Leander.Tests.Schemes;
 with Leander.Tests.Tycons;
 with Leander.Tests.Type_Classes;
@@ -98,6 +99,7 @@ package body Leander.Tests is
       Leander.Tests.Integration.Run_Tests;
       Leander.Tests.Failures.Run_Tests;
       Leander.Tests.Diagnostics.Run_Tests;
+      Leander.Tests.Reload.Run_Tests;
       Leander.Tests.Images.Run_Tests;
 
       Leander.Tests.Modules.Run_Tests;

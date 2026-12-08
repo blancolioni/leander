@@ -72,6 +72,20 @@ reported rather than refused. The module cache is keyed by dotted module
 name, with a second cache keyed by full path so that loading the same file
 twice does not reopen it merely to re-read its header.
 
+The cache is shared by every handle in the process, so a second handle
+gets the Prelude without loading it again. A cached module is used only
+while it is current (#194):
+- its source's record (full name, size and modification time, as an
+  image records it, #183) is the one it was loaded from;
+- every module it imports is still the cached module of that name, and
+  current itself.
+
+Otherwise it is forgotten and loaded again. A module whose load reported
+an error isn't cached at all. A handle keeps the environments it loaded,
+whatever the cache does afterwards. So a host can load an edited
+configuration into a new handle while the old handle keeps running, and
+fall back to the old handle if the new one fails.
+
 A module partway through its own parse is recorded, so an import cycle is
 a diagnostic instead of an endless recursion.
 `Load_Module_By_Name` returns null for both a cycle and a missing module
@@ -219,7 +233,9 @@ business deciding what the loader can find.
 package-level state, because expansion happens inside `Syntax.Types.To_Core`, which has no environment to consult. So `infixl 6 <+>` and
 `type String = [Char]` are visible in every module regardless of any
 import or export list, and `hiding` will not affect parsing. Scoping them
-is a separate piece of work. Any import-carried fixity must go through
+is a separate piece of work (#164). Until then, a handle that loads a new
+version of a module also changes the fixities and synonyms an older
+handle parses with. Any import-carried fixity must go through
 `Leander.Parser.Add_Fixity` → `Set_Fixity`, never
 `Expressions.Add_Fixity`, which calls `Warning` and raises outside a lexer
 session.

@@ -37,6 +37,12 @@ package Leander.Environment is
 
    function Name (This : Abstraction) return String is abstract;
 
+   type Reference_Array is array (Positive range <>) of Reference;
+
+   function Imported (This : Abstraction) return Reference_Array
+   is abstract;
+   --  The environments This imports, in the order it imported them.
+
    function Exists
      (This  : Abstraction;
       Name  : Leander.Names.Leander_Name;
