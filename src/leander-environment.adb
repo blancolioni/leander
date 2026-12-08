@@ -145,14 +145,12 @@ package body Leander.Environment is
    overriding function Con_Data_Type
      (This : Instance;
       Id   : Leander.Core.Conid)
-      return Leander.Data_Types.Reference
-   is (This.Cons.Element (Core.To_String (Id)).DT);
+      return Leander.Data_Types.Reference;
 
    overriding function Data_Type
      (This : Instance;
       Id   : Leander.Core.Conid)
-      return Leander.Data_Types.Reference
-   is (This.Tycons.Element (Core.To_String (Id)));
+      return Leander.Data_Types.Reference;
 
    overriding procedure Data_Type
      (This   : in out Instance;
@@ -179,6 +177,21 @@ package body Leander.Environment is
       Name  : Leander.Names.Leander_Name;
       Class : Element_Class)
       return Boolean;
+
+   overriding function Reaches
+     (This  : Instance;
+      Name  : Leander.Names.Leander_Name;
+      Class : Element_Class)
+      return Boolean;
+
+   function Linking_Import
+     (This  : Instance'Class;
+      Name  : Leander.Names.Leander_Name;
+      Class : Element_Class)
+      return Reference;
+   --  The first module This imports that reaches Name, for a lookup that
+   --  This's own tables cannot answer.  Raises Constraint_Error, naming
+   --  Name, when none does.
 
    overriding function Get_Class
      (This : Instance;
@@ -491,8 +504,12 @@ package body Leander.Environment is
       Name : Leander.Names.Leander_Name)
       return Leander.Core.Schemes.Reference
    is
+      Key : constant String := Leander.Names.To_String (Name);
    begin
-      return This.Cons.Element (Leander.Names.To_String (Name)).Scheme;
+      if This.Cons.Contains (Key) then
+         return This.Cons.Element (Key).Scheme;
+      end if;
+      return Linking_Import (This, Name, Constructor).Constructor (Name);
    end Constructor;
 
    -----------------
@@ -504,9 +521,51 @@ package body Leander.Environment is
       Name : Leander.Names.Leander_Name)
       return Leander.Calculus.Tree
    is
+      Key : constant String := Leander.Names.To_String (Name);
    begin
-      return This.Cons.Element (Leander.Names.To_String (Name)).Defn;
+      if This.Cons.Contains (Key) then
+         return This.Cons.Element (Key).Defn;
+      end if;
+      return Linking_Import (This, Name, Constructor).Constructor (Name);
    end Constructor;
+
+   -------------------
+   -- Con_Data_Type --
+   -------------------
+
+   overriding function Con_Data_Type
+     (This : Instance;
+      Id   : Leander.Core.Conid)
+      return Leander.Data_Types.Reference
+   is
+      Key : constant String := Core.To_String (Id);
+   begin
+      if This.Cons.Contains (Key) then
+         return This.Cons.Element (Key).DT;
+      end if;
+      return Linking_Import
+        (This, Leander.Names.Leander_Name (Id), Constructor)
+          .Con_Data_Type (Id);
+   end Con_Data_Type;
+
+   ---------------
+   -- Data_Type --
+   ---------------
+
+   overriding function Data_Type
+     (This : Instance;
+      Id   : Leander.Core.Conid)
+      return Leander.Data_Types.Reference
+   is
+      Key : constant String := Core.To_String (Id);
+   begin
+      if This.Tycons.Contains (Key) then
+         return This.Tycons.Element (Key);
+      end if;
+      return Linking_Import
+        (This, Leander.Names.Leander_Name (Id), Type_Constructor)
+          .Data_Type (Id);
+   end Data_Type;
 
    -----------------------------
    -- Variable_Binding_Exists --
@@ -1485,6 +1544,43 @@ package body Leander.Environment is
    end Exists;
 
    --------------------
+   -- Linking_Import --
+   --------------------
+
+   function Linking_Import
+     (This  : Instance'Class;
+      Name  : Leander.Names.Leander_Name;
+      Class : Element_Class)
+      return Reference
+   is
+   begin
+      for Import of This.Imports loop
+         if Import.Reaches (Name, Class) then
+            return Import;
+         end if;
+      end loop;
+      raise Constraint_Error with
+        "module " & This.Name'Image & " cannot reach "
+        & Leander.Names.To_String (Name);
+   end Linking_Import;
+
+   -------------
+   -- Reaches --
+   -------------
+
+   overriding function Reaches
+     (This  : Instance;
+      Name  : Leander.Names.Leander_Name;
+      Class : Element_Class)
+      return Boolean
+   is
+   begin
+      return This.Exists (Name, Class)
+        or else (for some Import of This.Imports =>
+                   Import.Reaches (Name, Class));
+   end Reaches;
+
+   --------------------
    -- Foreign_Import --
    --------------------
 
@@ -1948,8 +2044,14 @@ package body Leander.Environment is
       Id   : Leander.Core.Conid)
       return Leander.Core.Type_Classes.Reference
    is
+      Key : constant String := Core.To_String (Id);
    begin
-      return This.Classes (Core.To_String (Id));
+      if This.Classes.Contains (Key) then
+         return This.Classes (Key);
+      end if;
+      return Linking_Import
+        (This, Leander.Names.Leander_Name (Id), Class_Binding)
+          .Get_Class (Id);
    end Get_Class;
 
    -------------------
