@@ -153,6 +153,18 @@ After any of these, the handle can evaluate again. `Evaluate` and
 `Execute` raise instead: `Runtime_Error` for the first three, and
 Skit's `Step_Limit_Exceeded` and `Memory_Exhausted` for the limits.
 
+A `Compile_Failure`'s reasons, and everything else Leander reports,
+are diagnostics: a position, a message, and whether it is only a
+warning. `Leander.Load` loads a module and returns its diagnostics;
+`Leander.Diagnostics` gives those of the handle's last operation, such
+as the `Try_Evaluate` that failed to compile. Each is reported once,
+where it was found: a failure that only follows from an earlier one,
+such as a binding missing because its body named an unbound variable,
+isn't reported again. A handle also writes each diagnostic to standard
+error as it is found, unless `Set_Echo` turns that off, so a host can
+show them its own way. A module whose load reported an error isn't
+kept: loading it again compiles it again.
+
 The first three kinds all reach the machine through `#errorRaise`,
 whose message arrives a character at a time through `#errorChar`. A
 failure that is not a call of `error` marks itself ahead of its

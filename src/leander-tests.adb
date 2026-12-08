@@ -5,6 +5,7 @@ with Leander.Core;
 with Leander.Syntax;
 with Leander.Tests.Escapes;
 with Leander.Tests.Evaluation;
+with Leander.Tests.Diagnostics;
 with Leander.Tests.Expressions;
 with Leander.Tests.Failures;
 with Leander.Tests.Inference;
@@ -96,6 +97,7 @@ package body Leander.Tests is
       Leander.Tests.Type_Classes.Run_Tests;
       Leander.Tests.Integration.Run_Tests;
       Leander.Tests.Failures.Run_Tests;
+      Leander.Tests.Diagnostics.Run_Tests;
       Leander.Tests.Images.Run_Tests;
 
       Leander.Tests.Modules.Run_Tests;

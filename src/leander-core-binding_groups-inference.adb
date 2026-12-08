@@ -224,10 +224,15 @@ package body Leander.Core.Binding_Groups.Inference is
          end;
       exception
          when others =>
-            Context.Error
-              ("inference failed: "
-               & To_String (Explicit.Name)
-               & " :: " & Explicit.Scheme.Show);
+            --  With the context failed already, the binding failed
+            --  because of what was reported then.
+            if Context.OK then
+               Context.Error
+                 (Explicit.Alts (Explicit.Alts'First).Expression.all,
+                  "inference failed: "
+                  & To_String (Explicit.Name)
+                  & " :: " & Explicit.Scheme.Show);
+            end if;
       end Infer_Explicit_Binding;
 
       -----------------------------

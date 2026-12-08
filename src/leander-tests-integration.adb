@@ -1,7 +1,6 @@
 with Ada.Directories;
 with Ada.Exceptions;
 with Ada.Strings.Unbounded;
-with Leander.Errors;
 with Leander.Handles;
 with Leander.IO;
 with Leander.Parser;
@@ -49,10 +48,7 @@ package body Leander.Tests.Integration is
    --  the characters written -- which shows whether output came as the
    --  input was read, or only after all of it.
    --  Evaluating Expression, in Module_Path if given, must raise
-   --  Runtime_Error with a message that contains Expected.  Each case
-   --  gets a handle of its own: an error raised inside a primitive leaves
-   --  Skit's machine mid-evaluation, and it cannot yet recover
-   --  (blancolioni/skit#36).
+   --  Runtime_Error with a message that contains Expected.
    --  Expression must fail to compile: Evaluate raises Compile_Error and
    --  runs nothing, and the handle still evaluates afterwards.
 
@@ -315,10 +311,7 @@ package body Leander.Tests.Integration is
    is
       H : Leander.Handle := Leander.Create (256 * 1024);
    begin
-      Leander.Clear_Errors;
-      H.Load_Module (Module_Path);
-      Test (Label, not Leander.Had_Errors);
-      Leander.Clear_Errors;
+      Test (Label, not Leander.Has_Errors (H.Load (Module_Path)));
       H.Close;
    exception
       when E : others =>
@@ -338,14 +331,11 @@ package body Leander.Tests.Integration is
       --  As Test_Module_Fails, but the module has to be rejected with a
       --  reported error: an exception on the way is a test error, not a
       --  rejection.
-      Leander.Clear_Errors;
       H.Load_Module (Module_Path);
-      Test (Label, Leander.Had_Errors);
-      Leander.Clear_Errors;
+      Test (Label, Leander.Has_Errors (H.Diagnostics));
       H.Close;
    exception
       when E : others =>
-         Leander.Clear_Errors;
          Error (Label, Ada.Exceptions.Exception_Message (E));
    end Test_Module_Reports;
 
@@ -359,21 +349,8 @@ package body Leander.Tests.Integration is
    is
       H : Leander.Handle := Leander.Create (256 * 1024);
    begin
-      --  Error state is sticky and process-global, so clearing first is
-      --  not optional -- without it every case after the first would pass
-      --  on somebody else's failure.
-      Leander.Clear_Errors;
-
-      begin
-         H.Load_Module (Module_Path);
-      exception
-         when others =>
-            --  Refusing the module outright counts as rejecting it.
-            Leander.Errors.Note_Error;
-      end;
-
-      Test (Label, Leander.Had_Errors);
-      Leander.Clear_Errors;
+      --  Load reports a module it refuses outright as an error too.
+      Test (Label, Leander.Has_Errors (H.Load (Module_Path)));
       H.Close;
    exception
       when E : others =>
@@ -2385,8 +2362,7 @@ package body Leander.Tests.Integration is
          Modules_Root & "WellFormed.hs");
 
       --  Programs that must be rejected. Each fixture has a module name
-      --  no other uses, because Loaded_Module_Map is global and caches a
-      --  module even when it parsed with errors.
+      --  no other uses, because Loaded_Module_Map is global.
       Test_Module_Fails
         ("module: an unknown module is rejected",
          Modules_Root & "bad/BadUnknown.hs");

@@ -2,7 +2,6 @@ with Ada.Containers.Doubly_Linked_Lists;
 with Ada.Containers.Indefinite_Hashed_Maps;
 with Ada.Containers.Indefinite_Hashed_Sets;
 with Ada.Strings.Hash;
-with Ada.Text_IO;
 with Leander.Core.Alts;
 with Leander.Core.Binding_Groups.Inference;
 with Leander.Core.Bindings;
@@ -1212,7 +1211,7 @@ package body Leander.Environment is
             end loop;
          end;
       else
-         --  Inference_Context.Error has already printed whatever went
+         --  Inference_Context.Error has already reported whatever went
          --  wrong; without this the module would go on to report itself
          --  loaded regardless.
          Leander.Errors.Note_Error;
@@ -1456,10 +1455,7 @@ package body Leander.Environment is
      (Message : String)
    is
    begin
-      Ada.Text_IO.Put_Line
-        (Ada.Text_IO.Standard_Error,
-         Message);
-      Leander.Errors.Note_Error;
+      Leander.Errors.Report ("", 0, 0, Message);
    end Error;
 
    ------------
