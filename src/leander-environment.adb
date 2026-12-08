@@ -1858,11 +1858,14 @@ package body Leander.Environment is
       is
          Listed : Boolean := False;
       begin
-         if not E.Own.Contains (Name)
-           and then not E.Reexports (Space).Contains (Name)
+         if not Is_Prefixable (Name)
+           or else (not E.Own.Contains (Name)
+                    and then not E.Reexports (Space).Contains (Name))
          then
             --  Built-in syntax and synthetic names: an import list never
-            --  speaks about them.
+            --  speaks about them, and a qualified import or an empty list
+            --  does not take them out of scope (#163). The Prelude
+            --  declares the list type and the unit and tuple types itself.
             return True;
          end if;
 

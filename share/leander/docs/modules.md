@@ -342,17 +342,24 @@ handle parses with. Any import-carried fixity must go through
 `Expressions.Add_Fixity`, which calls `Warning` and raises outside a lexer
 session.
 
-**The implicit Prelude import is unconditional.** It is a synthesised
-`import Prelude` rather than a special case, but it is not suppressed when
-a module writes its own, so `import Prelude ()` cannot restrict it.
+**The implicit Prelude import is an ordinary import.** It is a
+synthesised `import Prelude` rather than a special case, made after the
+module's own imports and only when none of them names `Prelude` (Haskell
+2010, section 5.6.1; #163). So `import Prelude hiding (lookup)`,
+`import Prelude ()` and `import qualified Prelude as P` say what the
+module gets, and the module's declarations are still parsed after every
+import. Built-in syntax (`:`, `[]`, `()`, tuples) is in scope whatever
+the Prelude import says.
 
 ## Known limits
 
 - Syntax the parser expands — `do`, list comprehensions, enumerations,
-  literal patterns, `deriving` — refers to Prelude names bare
-  (`>>=`, `concatMap`, `enumFromTo`, `==`). In a module that declares
-  its own `>>=`, those reach that one; Haskell 2010 says they mean the
-  Prelude's, whatever is in scope.
+  `if`, `deriving` — refers to Prelude names bare (`>>=`, `concatMap`,
+  `enumFromTo`, `True`, `==`), and so does the driver's `runIO main`.
+  In a module that declares its own `>>=`, those reach that one; in a
+  module whose Prelude import leaves them out (`import Prelude ()`,
+  `import qualified Prelude as P`), they are unbound. Haskell 2010 says
+  they mean the Prelude's, whatever is in scope (#222).
 - Two types, classes or instances with the same name in two modules are
   still one (#219), and a bare name two imports bring in is not
   reported as ambiguous (#218).

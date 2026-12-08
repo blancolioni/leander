@@ -50,7 +50,8 @@ package body Leander.Parser.Modules is
    procedure Parse_Import
      (Context  : in out Parse_Context'Class;
       Env      : Leander.Environment.Reference;
-      From_Dir : String);
+      From_Dir : String;
+      Prelude  : in out Boolean);
 
    procedure Do_Import
      (Context  : in out Parse_Context'Class;
@@ -488,24 +489,28 @@ package body Leander.Parser.Modules is
               [Tok_Identifier, Tok_Data, Tok_Type, Tok_Newtype,
                Tok_Class, Tok_Instance]);
 
-      --  The Prelude is imported by every module but its own, ahead of
-      --  any explicit import, so that its classes and constructors are in
-      --  place before declarations are parsed. Writing it as an ordinary
-      --  import rather than a special case is what will later let
-      --  "import Prelude ()" and "import qualified Prelude" mean anything.
-      if Name /= "Prelude" then
-         declare
-            Implicit : Leander.Syntax.Modules.Import_Declaration;
-         begin
-            Implicit.Start_Import ("Prelude", Qualified => False);
-            Do_Import (Context, Env, "Prelude", Alias => "Prelude",
-                       From_Dir => "", Import => Implicit);
-         end;
-      end if;
+      declare
+         Explicit_Prelude : Boolean := False;
+      begin
+         while Tok = Tok_Import loop
+            Parse_Import (Context, Env, From_Dir, Explicit_Prelude);
+         end loop;
 
-      while Tok = Tok_Import loop
-         Parse_Import (Context, Env, From_Dir);
-      end loop;
+         --  Every module but the Prelude imports it, implicitly unless it
+         --  writes an import of the Prelude itself, which then says what
+         --  it brings in (Haskell 2010, section 5.6.1; #163). Imports
+         --  come before declarations, so its classes and constructors are
+         --  still in place before any declaration is parsed.
+         if Name /= "Prelude" and then not Explicit_Prelude then
+            declare
+               Implicit : Leander.Syntax.Modules.Import_Declaration;
+            begin
+               Implicit.Start_Import ("Prelude", Qualified => False);
+               Do_Import (Context, Env, "Prelude", Alias => "Prelude",
+                          From_Dir => "", Import => Implicit);
+            end;
+         end if;
+      end;
 
       begin
          Declarations.Parse_Declarations (Context);
@@ -620,7 +625,8 @@ package body Leander.Parser.Modules is
    procedure Parse_Import
      (Context  : in out Parse_Context'Class;
       Env      : Leander.Environment.Reference;
-      From_Dir : String)
+      From_Dir : String;
+      Prelude  : in out Boolean)
    is
       Import    : Leander.Syntax.Modules.Import_Declaration;
       Qualified : Boolean := False;
@@ -701,6 +707,10 @@ package body Leander.Parser.Modules is
          else
             Error ("missing ')' after the import list");
          end if;
+      end if;
+
+      if Import.Module_Name = "Prelude" then
+         Prelude := True;
       end if;
 
       Do_Import (Context, Env, Import.Module_Name, Import.Alias,
