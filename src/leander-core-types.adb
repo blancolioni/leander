@@ -12,7 +12,12 @@ package body Leander.Core.Types is
    --  scratch region is reset in one operation, the permanent region never.
 
    Block_Size : constant := 2 ** 20;
-   Max_Blocks : constant := 4096;
+   Max_Blocks : constant := 8192;
+   --  The permanent region only grows, and every handle that compiles the
+   --  Prelude adds to it, so the self-test run, which creates many,
+   --  needed nearly 4096 blocks before Data.Map joined it (#216).  A block
+   --  is allocated only when it is needed, so the limit costs nothing.
+   --  How much the arena holds at all is #231.
 
    type Storage_Array_Access is
      access System.Storage_Elements.Storage_Array;

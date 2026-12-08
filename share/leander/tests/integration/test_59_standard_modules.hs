@@ -8,6 +8,7 @@ import Data.Maybe
 import Control.Monad
 import Data.List
 import qualified Data.Char as C
+import qualified Data.Map as M
 
 stdFromMaybe = fromMaybe 0 Nothing + fromMaybe 0 (Just 7) == 7
 
@@ -91,3 +92,59 @@ stdClasses = filter C.isDigit "a1b2" == "12" && filter C.isAlpha "a1b2" == "ab"
              && filter C.isUpper "aBcD" == "BD"
              && filter C.isLower "aBcD" == "ac"
              && filter C.isAlphaNum "a-1" == "a1"
+
+--  Data.Map, imported qualified (#216).  A qualified operator can't be
+--  written infix yet (#165), so (M.!) is applied.
+abc :: M.Map Int String
+abc = M.fromList [(3, "c"), (1, "a"), (2, "b")]
+
+--  Enough keys, inserted in order and deleted again, to rotate the tree
+--  every way.
+upTo :: Int -> M.Map Int Int
+upTo n = M.fromList [(k, k * k) | k <- [1 .. n]]
+
+stdMapBuild = M.toList abc == [(1, "a"), (2, "b"), (3, "c")]
+              && M.size abc == 3 && M.null M.empty && not (M.null abc)
+              && M.toList (M.singleton 'x' True) == [('x', True)]
+              && M.keys abc == [1, 2, 3] && M.elems abc == ["a", "b", "c"]
+
+stdMapLookup = M.lookup 2 abc == Just "b" && M.lookup 9 abc == Nothing
+               && M.member 1 abc && not (M.member 0 abc)
+               && M.findWithDefault "?" 9 abc == "?"
+               && (M.!) abc 3 == "c"
+
+stdMapUpdate =
+  M.toList (M.insert 2 "B" abc) == [(1, "a"), (2, "B"), (3, "c")]
+  && M.toList (M.insertWith (++) 2 "x" abc) == [(1, "a"), (2, "xb"), (3, "c")]
+  && M.toList (M.delete 2 abc) == [(1, "a"), (3, "c")]
+  && M.delete 9 abc == abc
+  && M.toList (M.adjust (++ "!") 1 abc) == [(1, "a!"), (2, "b"), (3, "c")]
+  && M.toList (M.alter (const Nothing) 3 abc) == [(1, "a"), (2, "b")]
+  && M.toList (M.alter (const (Just "d")) 4 abc)
+       == [(1, "a"), (2, "b"), (3, "c"), (4, "d")]
+  && M.toList (M.alter (fmap (++ "?")) 2 abc) == [(1, "a"), (2, "b?"), (3, "c")]
+
+stdMapBalance =
+  M.keys (upTo 200) == [1 .. 200] && M.size (upTo 200) == 200
+  && M.keys (foldr M.delete (upTo 200) [2, 4 .. 200]) == [1, 3 .. 199]
+  && M.keys (M.fromList [(k, ()) | k <- [200, 199 .. 1]]) == [1 .. 200]
+  && M.lookup 150 (upTo 200) == Just 22500
+
+stdMapTraverse =
+  M.elems (M.map length abc) == [1, 1, 1]
+  && M.elems (fmap (++ "!") abc) == ["a!", "b!", "c!"]
+  && M.keys (M.filter even (upTo 10)) == [2, 4, 6, 8, 10]
+  && M.foldr (+) 0 (upTo 4) == 30
+  && M.foldrWithKey (\k _ ks -> k : ks) [] abc == [1, 2, 3]
+
+stdMapUnion =
+  M.toList (M.union abc (M.fromList [(3, "z"), (4, "d")]))
+    == [(1, "a"), (2, "b"), (3, "c"), (4, "d")]
+  && M.toList (M.unionWith (++) abc (M.fromList [(3, "z")]))
+    == [(1, "a"), (2, "b"), (3, "cz")]
+
+stdMapInstances =
+  abc == M.fromList [(1, "a"), (2, "b"), (3, "c")]
+  && abc /= M.insert 4 "d" abc
+  && show abc == "fromList [(1,\"a\"),(2,\"b\"),(3,\"c\")]"
+  && show (Just (M.singleton 1 'x')) == "Just (fromList [(1,'x')])"
