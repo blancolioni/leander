@@ -12,6 +12,7 @@ package Leander.Syntax.Patterns is
    function Is_Variable (This : Instance) return Boolean;
    function Is_Constructor (This : Instance) return Boolean;
    function Is_Literal (This : Instance) return Boolean;
+   function Is_As (This : Instance) return Boolean;
 
    function Variable_Name (This : Instance) return String
      with Pre'Class => This.Is_Variable;
@@ -27,6 +28,12 @@ package Leander.Syntax.Patterns is
 
    function Literal (This : Instance) return String
      with Pre'Class => This.Is_Literal;
+
+   function As_Name (This : Instance) return String
+     with Pre'Class => This.Is_As;
+
+   function As_Inner (This : Instance) return Reference
+     with Pre'Class => This.Is_As;
 
    function Head (This : not null access constant Instance)
                   return Reference;
@@ -80,6 +87,16 @@ package Leander.Syntax.Patterns is
       Fields      : Field_Pattern_Array;
       Env         : Leander.Environment.Reference)
       return Reference;
+
+   function As_Pattern
+     (Location : Leander.Source.Source_Location;
+      Name     : String;
+      Inner    : Reference)
+      return Reference;
+   --  Name@Inner (Haskell 2010, section 3.17; #186): matches what Inner
+   --  matches, and binds Name to the whole value as well.  It is matched
+   --  only by Leander.Syntax.Bindings.Guards, which binds Name to the
+   --  variable the value is in and then matches that against Inner.
    --  C { f1 = p1, ... } (Haskell 2010, section 3.17.1; #33): a
    --  constructor pattern whose fields not named are wildcards.  Its
    --  positions are worked out when they are asked for, from Env, so that
@@ -98,6 +115,7 @@ private
    function Is_Variable (This : Instance) return Boolean is (False);
    function Is_Constructor (This : Instance) return Boolean is (False);
    function Is_Literal (This : Instance) return Boolean is (False);
+   function Is_As (This : Instance) return Boolean is (False);
 
    function Variable_Name (This : Instance) return String is ("");
    function Constructor_Name (This : Instance) return String is ("");
@@ -106,5 +124,9 @@ private
    is (Syntax.Integer_Literal);
    function Literal (This : Instance) return String
    is ("");
+   function As_Name (This : Instance) return String
+   is ("");
+   function As_Inner (This : Instance) return Reference
+   is (null);
 
 end Leander.Syntax.Patterns;
