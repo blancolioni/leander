@@ -1,4 +1,6 @@
 with Ada.Text_IO;
+with Ada.Unchecked_Conversion;
+with Interfaces;
 with Leander.Handles;
 with Leander.IO;
 with Skit.Combinators;
@@ -10,7 +12,21 @@ package body Leander.Primitives is
 
    use Skit;
 
-   type Integer_Function is (Add, Sub, Mul, Divide, Modulus, Leq);
+   type Integer_Function is
+     (Add, Sub, Mul, Divide, Modulus, Leq,
+      Bit_And, Bit_Or, Bit_Xor, Shift_Left, Shift_Right);
+   --  The bitwise functions work on an Int's two's complement word, in 32
+   --  bits: To_Object wraps the result to the payload width, which a
+   --  shift left needs, and which and, or, xor and a shift right of a
+   --  value already in range never change (#214).
+
+   pragma Compile_Time_Error
+     (Integer'Size /= 32, "bitwise primitives assume a 32-bit Integer");
+
+   function To_Word is
+     new Ada.Unchecked_Conversion (Integer, Interfaces.Unsigned_32);
+   function To_Int is
+     new Ada.Unchecked_Conversion (Interfaces.Unsigned_32, Integer);
 
    type Integer_Evaluator (Fn : Integer_Function) is
      new Primitive_Evaluator_Interface with
@@ -129,6 +145,7 @@ package body Leander.Primitives is
       Arguments : Object_Array)
       return Object
    is
+      use type Interfaces.Unsigned_32;
       X : constant Integer := To_Integer (Arguments (1));
       Y : constant Integer := To_Integer (Arguments (2));
       Z : constant Integer :=
@@ -138,7 +155,23 @@ package body Leander.Primitives is
                 when Mul => X * Y,
                 when Divide => X / Y,
                 when Modulus => X mod Y,
-                when Leq => (if X <= Y then 1 else 0));
+                when Leq => (if X <= Y then 1 else 0),
+                when Bit_And => To_Int (To_Word (X) and To_Word (Y)),
+                when Bit_Or => To_Int (To_Word (X) or To_Word (Y)),
+                when Bit_Xor => To_Int (To_Word (X) xor To_Word (Y)),
+                --  A count of 32 or more shifts every bit out. Data.Bits
+                --  rejects a negative count before it gets here; one that
+                --  does shifts nothing.
+                when Shift_Left =>
+                  (if Y <= 0 then X
+                   elsif Y >= 32 then 0
+                   else To_Int (Interfaces.Shift_Left (To_Word (X), Y))),
+                when Shift_Right =>
+                  (if Y <= 0 then X
+                   elsif Y >= 32 then (if X < 0 then -1 else 0)
+                   else To_Int
+                          (Interfaces.Shift_Right_Arithmetic
+                             (To_Word (X), Y))));
    begin
       return To_Object (Z);
    end Evaluate;
@@ -350,6 +383,17 @@ package body Leander.Primitives is
                    Handle.Primitive (Integer_Evaluator'(Fn => Divide)));
       Handle.Bind ("#mod",
                    Handle.Primitive (Integer_Evaluator'(Fn => Modulus)));
+
+      Handle.Bind ("#bitAnd",
+                   Handle.Primitive (Integer_Evaluator'(Fn => Bit_And)));
+      Handle.Bind ("#bitOr",
+                   Handle.Primitive (Integer_Evaluator'(Fn => Bit_Or)));
+      Handle.Bind ("#bitXor",
+                   Handle.Primitive (Integer_Evaluator'(Fn => Bit_Xor)));
+      Handle.Bind ("#shiftL",
+                   Handle.Primitive (Integer_Evaluator'(Fn => Shift_Left)));
+      Handle.Bind ("#shiftR",
+                   Handle.Primitive (Integer_Evaluator'(Fn => Shift_Right)));
 
       Handle.Bind ("#putChar",
                    Handle.Primitive

@@ -2086,6 +2086,54 @@ package body Leander.Tests.Integration is
          Test_Root & "test_70_ratio.hs",
          "raRounding", "K",
          Handle);
+
+      --  Data.Bits on Int (#214)
+
+      Test_Module
+        ("module: Data.Bits: and",
+         Test_Root & "test_72_bits.hs",
+         "btAnd", "K",
+         Handle);
+      Test_Module
+        ("module: Data.Bits: or",
+         Test_Root & "test_72_bits.hs",
+         "btOr", "K",
+         Handle);
+      Test_Module
+        ("module: Data.Bits: xor",
+         Test_Root & "test_72_bits.hs",
+         "btXor", "K",
+         Handle);
+      Test_Module
+        ("module: Data.Bits: complement",
+         Test_Root & "test_72_bits.hs",
+         "btComplement", "K",
+         Handle);
+      Test_Module
+        ("module: Data.Bits: shiftL, shiftR and shift",
+         Test_Root & "test_72_bits.hs",
+         "btShift", "K",
+         Handle);
+      Test_Module
+        ("module: Data.Bits: a shift past the word's width",
+         Test_Root & "test_72_bits.hs",
+         "btShiftFar", "K",
+         Handle);
+      Test_Module
+        ("module: Data.Bits: bit, setBit, clearBit, complementBit, testBit",
+         Test_Root & "test_72_bits.hs",
+         "btBits", "K",
+         Handle);
+      Test_Module
+        ("module: Data.Bits: the Report's fixities",
+         Test_Root & "test_72_bits.hs",
+         "btFixity", "K",
+         Handle);
+      Test_Module
+        ("module: Data.Bits: modifier masks",
+         Test_Root & "test_72_bits.hs",
+         "btMasks", "K",
+         Handle);
       Test_Module
         ("module: a ratio shown",
          Test_Root & "test_70_ratio.hs",
