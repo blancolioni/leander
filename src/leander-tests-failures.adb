@@ -108,6 +108,10 @@ package body Leander.Tests.Failures is
         (Handle, "failure: error in IO",
          Handle.Try_Execute ("putStrLn (error ""stop"")"),
          Error_Call, "stop");
+      Check_Failure
+        (Handle, "failure: undefined",
+         Handle.Try_Evaluate ("undefined :: Int"),
+         Error_Call, "Prelude.undefined");
       --  A program's mistake, not a fault in Leander (#260).
       Check_Failure
         (Handle, "failure: division by zero",

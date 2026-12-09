@@ -17,7 +17,7 @@ module Prelude
     replicate, reverse, scanl, scanl1, scanr, scanr1, seq,
     sequence, sequence_, showChar, showParen, showString, shows, snd,
     span, splitAt, subtract, sum, tail, take, takeWhile, uncurry,
-    unlines, until, unwords, unzip, unzip3, userError, words, writeFile,
+    undefined, unlines, until, unwords, unzip, unzip3, userError, words, writeFile,
     zip, zip3, zipWith, zipWith3, (!!), ($), ($!), (&&), (++), (.),
     (||), (^), (^^), (=<<), (<$>), (<$), (*>), (<*)
   ) where
@@ -704,6 +704,9 @@ uncurry f p      =  f (fst p) (snd p)
 --  then does #errorRaise raise what they built.
 error :: [Char] -> a
 error s = #errorRaise (foldl' (\count c -> #errorChar c count) 0 s)
+
+undefined :: a
+undefined = error "Prelude.undefined"
 
 head :: [a] -> a
 head (x:_) = x
