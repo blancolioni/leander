@@ -145,6 +145,7 @@ the Haskell 2010 report's libraries, written in plain Haskell (#213):
 | `Control.Monad` | `Functor(..)`, `Monad(..)`, `mapM`, `mapM_`, `sequence`, `sequence_`, `(=<<)`, `when`, `unless`, `forM`, `forM_`, `foldM`, `foldM_`, `replicateM`, `replicateM_`, `zipWithM`, `zipWithM_`, `liftM`, `liftM2` |
 | `Data.List` | `sort`, `sortBy`, `insert`, `insertBy`, `nub`, `nubBy`, `delete`, `deleteBy`, `(\\)`, `find`, `partition`, `intersperse`, `intercalate`, `isPrefixOf`, `isSuffixOf` |
 | `Data.Char` | `isSpace`, `isAlpha`, `isAlphaNum`, `isDigit`, `isUpper`, `isLower`, `toUpper`, `toLower`, `ord`, `chr` |
+| `Data.Bits` | `Bits(..)`: `(.&.)`, `(.|.)`, `xor`, `complement`, `shift`, `shiftL`, `shiftR`, `zeroBits`, `bit`, `setBit`, `clearBit`, `complementBit`, `testBit`, with an `Int` instance |
 
 Each exports only a part of its report module: what the Prelude does not
 already have, and what Leander can express. `Data.Char` covers ASCII
