@@ -1879,6 +1879,16 @@ package body Leander.Tests.Integration is
         ("module: an unbound variable in an implicit binding",
          Test_Root & "test_64_unbound_implicit.hs");
       Test_Module
+        ("module: an instance context without parentheses",
+         Test_Root & "test_65_instance_context.hs",
+         "icMaybe", "K",
+         Handle);
+      Test_Module
+        ("module: an instance for a function type",
+         Test_Root & "test_65_instance_context.hs",
+         "icFunction", "K",
+         Handle);
+      Test_Module
         ("module: an as-pattern",
          Test_Root & "test_58_as_patterns.hs",
          "asFocused", "2",
@@ -2115,6 +2125,26 @@ package body Leander.Tests.Integration is
         ("module: Data.Map: Eq, Show and Functor",
          Test_Root & "test_59_standard_modules.hs",
          "stdMapInstances", "K",
+         Handle);
+      Test_Module
+        ("module: Data.Monoid: lists, (), Ordering",
+         Test_Root & "test_59_standard_modules.hs",
+         "stdMonoidBasics", "K",
+         Handle);
+      Test_Module
+        ("module: Data.Monoid: Maybe and tuples",
+         Test_Root & "test_59_standard_modules.hs",
+         "stdMonoidMaybeTuples", "K",
+         Handle);
+      Test_Module
+        ("module: Data.Monoid: functions",
+         Test_Root & "test_59_standard_modules.hs",
+         "stdMonoidFunctions", "K",
+         Handle);
+      Test_Module
+        ("module: Data.Monoid: Endo, All, Any, Sum, Product, First, Last",
+         Test_Root & "test_59_standard_modules.hs",
+         "stdMonoidNewtypes", "K",
          Handle);
       --  A module's own >>=, >>, concatMap and enumFromTo leave the
       --  code generated for do, comprehensions and sequences alone
