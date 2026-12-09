@@ -1173,7 +1173,8 @@ ioFailure s =
 -- 6.1.4); they stop at 7 here because each one adds to the time it
 -- takes to load the Prelude, and the larger ones add the most.  The
 -- tuple types and constructors themselves go up to 15.  Written to one
--- pattern: fields compare left to right.
+-- pattern: fields compare left to right, and bounds are componentwise
+-- (section 6.3.7; #181).
 
 thenCmp :: Ordering -> Ordering -> Ordering
 thenCmp EQ o = o
@@ -1232,6 +1233,30 @@ instance (Ord a1, Ord a2, Ord a3, Ord a4, Ord a5, Ord a6, Ord a7) => Ord (a1,a2,
 
 instance (Show a1, Show a2, Show a3, Show a4, Show a5, Show a6, Show a7) => Show (a1,a2,a3,a4,a5,a6,a7) where
     show (x1,x2,x3,x4,x5,x6,x7) = "(" ++ show x1 ++ "," ++ show x2 ++ "," ++ show x3 ++ "," ++ show x4 ++ "," ++ show x5 ++ "," ++ show x6 ++ "," ++ show x7 ++ ")"
+
+instance (Bounded a1, Bounded a2) => Bounded (a1,a2) where
+    minBound = (minBound,minBound)
+    maxBound = (maxBound,maxBound)
+
+instance (Bounded a1, Bounded a2, Bounded a3) => Bounded (a1,a2,a3) where
+    minBound = (minBound,minBound,minBound)
+    maxBound = (maxBound,maxBound,maxBound)
+
+instance (Bounded a1, Bounded a2, Bounded a3, Bounded a4) => Bounded (a1,a2,a3,a4) where
+    minBound = (minBound,minBound,minBound,minBound)
+    maxBound = (maxBound,maxBound,maxBound,maxBound)
+
+instance (Bounded a1, Bounded a2, Bounded a3, Bounded a4, Bounded a5) => Bounded (a1,a2,a3,a4,a5) where
+    minBound = (minBound,minBound,minBound,minBound,minBound)
+    maxBound = (maxBound,maxBound,maxBound,maxBound,maxBound)
+
+instance (Bounded a1, Bounded a2, Bounded a3, Bounded a4, Bounded a5, Bounded a6) => Bounded (a1,a2,a3,a4,a5,a6) where
+    minBound = (minBound,minBound,minBound,minBound,minBound,minBound)
+    maxBound = (maxBound,maxBound,maxBound,maxBound,maxBound,maxBound)
+
+instance (Bounded a1, Bounded a2, Bounded a3, Bounded a4, Bounded a5, Bounded a6, Bounded a7) => Bounded (a1,a2,a3,a4,a5,a6,a7) where
+    minBound = (minBound,minBound,minBound,minBound,minBound,minBound,minBound)
+    maxBound = (maxBound,maxBound,maxBound,maxBound,maxBound,maxBound,maxBound)
 
 -- Read, as in the Haskell 2010 Report (section 6.3.3 and the PreludeText
 -- module of chapter 9).  The compiler takes neither list comprehensions
