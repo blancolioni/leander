@@ -78,6 +78,21 @@ package Leander.Syntax.Expressions is
       Expr        : Reference)
       return Reference;
 
+   function Pattern_Bind
+     (Location : Leander.Source.Source_Location;
+      Pattern  : Leander.Syntax.Patterns.Reference;
+      Value    : Reference;
+      Rest     : Reference;
+      Bind     : Reference;
+      Fail     : Reference;
+      Env      : Leander.Environment.Reference)
+      return Reference;
+   --  Pattern <- Value; Rest, in a do block, where Pattern is not a
+   --  variable: Value >>= a function that matches Pattern and goes on to
+   --  Rest, and calls fail when Pattern can fail and does not match
+   --  (#180).  Bind and Fail are the >>= and fail the do block uses, and
+   --  Env is the module's environment, asked when This is made core.
+
    function As_Pattern
      (Location : Leander.Source.Source_Location;
       Name     : String;

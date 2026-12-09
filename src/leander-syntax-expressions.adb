@@ -4,6 +4,7 @@ with Leander.Syntax.Expressions.Constructors;
 with Leander.Syntax.Expressions.Lambdas;
 with Leander.Syntax.Expressions.Lets;
 with Leander.Syntax.Expressions.Literals;
+with Leander.Syntax.Expressions.Pattern_Binds;
 with Leander.Syntax.Expressions.Records;
 with Leander.Syntax.Expressions.Variables;
 
@@ -124,6 +125,18 @@ package body Leander.Syntax.Expressions is
       Expr        : Reference)
       return Reference
    is (Lets.Let (Location, Bindings, Expr));
+
+   function Pattern_Bind
+     (Location : Leander.Source.Source_Location;
+      Pattern  : Leander.Syntax.Patterns.Reference;
+      Value    : Reference;
+      Rest     : Reference;
+      Bind     : Reference;
+      Fail     : Reference;
+      Env      : Leander.Environment.Reference)
+      return Reference
+   is (Pattern_Binds.Pattern_Bind
+         (Location, Pattern, Value, Rest, Bind, Fail, Env));
 
    function As_Pattern
      (Location : Leander.Source.Source_Location;
