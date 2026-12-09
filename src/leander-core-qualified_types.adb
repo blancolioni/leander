@@ -21,9 +21,21 @@ package body Leander.Core.Qualified_Types is
       Subst : Leander.Core.Substitutions.Instance'Class)
       return access constant Instance
    is
+      use type Leander.Core.Qualifiers.Reference;
+      use type Leander.Core.Types.Reference;
+      Qualifier : constant Leander.Core.Qualifiers.Reference :=
+                    Leander.Core.Qualifiers.Reference
+                      (This.Qualifier.all.Apply (Subst));
+      QT        : constant Leander.Core.Types.Reference :=
+                    Leander.Core.Types.Reference
+                      (This.QT.all.Apply (Subst));
    begin
-      return Qualified_Type
-        (This.Qualifier.all.Apply (Subst), This.QT.all.Apply (Subst));
+      --  Shared when the substitution leaves it alone (#231).
+      if Qualifier = This.Qualifier and then QT = This.QT then
+         return This;
+      end if;
+
+      return Qualified_Type (Qualifier, QT);
    end Apply;
 
    --------------

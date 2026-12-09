@@ -19,12 +19,20 @@ package body Leander.Core.Qualifiers is
          return This;
       end if;
       declare
-         New_Ps : constant Core.Predicates.Predicate_Array :=
-           [for P of This.Predicates =>
+         use type Leander.Core.Types.Reference;
+         New_Ps : constant Core.Predicates.Predicate_Array
+           (This.Predicates'Range) :=
+           [for I in This.Predicates'Range =>
               Core.Predicates.Predicate
-                (P.Class_Name,
-                 P.Get_Type.all.Apply (Subst))];
+                (This.Predicates (I).Class_Name,
+                 This.Predicates (I).Get_Type.all.Apply (Subst))];
       begin
+         --  Shared when the substitution leaves it alone (#231).
+         if (for all I in New_Ps'Range =>
+               New_Ps (I).Get_Type = This.Predicates (I).Get_Type)
+         then
+            return This;
+         end if;
          return Allocate (Instance'(New_Ps'Length, New_Ps));
       end;
    end Apply;

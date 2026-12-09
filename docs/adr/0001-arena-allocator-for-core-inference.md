@@ -192,6 +192,16 @@ Each stage keeps the self-test and integration suites green.
 
 Stages 1–2 are implemented; self-test and integration suites stay green (135/135).
 
+**Update (#231).** The permanent region later grew to 22 M allocations
+(1.4 GB) for the Prelude alone: inference applies the current substitution
+to the whole type environment for every binding group, and `Apply` rebuilt
+every type, scheme and qualifier it reached, even where the substitution
+changed nothing. Types are immutable, so `Apply` and `Instantiate` now
+return the original when nothing under it changed. The Prelude takes about
+80 k allocations (5 MB) of permanent types again, and a process that loads
+only the Prelude peaks at about 70 MB rather than 1.6 GB. Stage 3 stays
+deferred: with the churn gone, what it would reclaim is small.
+
 - Per-operation type-inference churn is reclaimed by an O(1) `Scratch` reset
   instead of accumulating for the life of the process; the REPL hot path relocates
   nothing. A single `1 + 2` evaluates correctly through scratch allocation and
