@@ -2,7 +2,7 @@ module Prelude
   ( Bool(..), Either(..), IO(..), IOError, Maybe(..), Ordering(..),
     String, ShowS, ReadS, FilePath,
     Applicative(..), Bounded(..), Enum(..), Eq(..), Functor(..),
-    Monad(..), Num(..), Ord(..), Read(..), Show(..),
+    Monad(..), MonadFail(..), Num(..), Ord(..), Read(..), Show(..),
     Real(..), Integral(..), Fractional(..), RealFrac(..),
     Ratio(..), Rational, all, and, any,
     appendFile, asTypeOf, break, catch, concat, concatMap, const, curry,
@@ -187,6 +187,22 @@ class Applicative m => Monad m where
     (>>) :: m a -> m b -> m b
     return = pure
     m >> k = m >>= \_ -> k
+
+-- MonadFail, as in base rather than the Haskell 2010 Report, whose Monad
+-- has fail itself.  A do block's bind of a pattern that can fail calls
+-- fail when the value does not match, so it needs an instance; a bind of
+-- a pattern that cannot fail, such as a tuple, does not (#180).
+class Monad m => MonadFail m where
+    fail :: String -> m a
+
+instance MonadFail [] where
+    fail _ = []
+
+instance MonadFail Maybe where
+    fail _ = Nothing
+
+instance MonadFail IO where
+    fail s = ioError (userError s)
 
 instance Eq Bool where
     True == b = b

@@ -42,7 +42,7 @@ Last checked against `f17c29c` (2026-10-09), by running each form through
 | `let` / `where` | ✅ | Both work on bindings, including recursive local functions, and `where` on a case alternative, where it scopes over the alternative's guards and sees its pattern's variables (section 3.13; #187). |
 | `if`/`then`/`else` | ✅ | |
 | `case` | 🟡 | Works, guards included. No `where` on alternatives. |
-| `do` notation | ✅ | Monad-generic desugar, including `let`. **No `MonadFail`**: a refutable bind that doesn't match is a hard error. |
+| `do` notation | ✅ | Monad-generic desugar, including `let`. A bind of a pattern that can fail calls `fail` when the value doesn't match, as in base: `MonadFail` is its own class, with instances for lists, `Maybe` and `IO`, rather than a method of `Monad` as in the Report. A pattern that cannot fail, such as a tuple, needs no `MonadFail` instance (#180). |
 | Tuples | ✅ | Types, constructors and patterns up to size 15, including `(,,)` written alone. |
 | List literals | ✅ | |
 | List comprehensions | ❌ | No generator/guard syntax. |

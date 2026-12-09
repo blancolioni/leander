@@ -1702,41 +1702,18 @@ package body Leander.Parser.Expressions is
                            Stmt.Pattern,
                            To_Expression (Next_Pos)));
                   else
-                     declare
-                        Rest : constant Syntax.Expressions.Reference :=
-                                 To_Expression (Next_Pos);
-                        --  A fresh name, not a fixed "$ok": To_Expression
-                        --  recurses, so a do-block with two pattern binds
-                        --  would otherwise nest two bindings of the same
-                        --  name.
-                        Ok   : constant String :=
-                                 Leander.Names.To_String
-                                   (Leander.Names.New_Name);
-                        Bs   : constant Syntax.Bindings.Reference :=
-                                 Syntax.Bindings.Empty
-                                   (Monomorphic => True);
-                     begin
-                        Bs.Add_Binding
-                          (Stmt.Location, Ok, [Stmt.Pattern], Rest);
-
-                        declare
-                           E_Let : constant Syntax.Expressions.Reference :=
-                                     Syntax.Expressions.Let
-                                       (Stmt.Location,
-                                        Bs,
-                                        Application
-                                          (Stmt.Location,
-                                           Application
-                                             (Stmt.Location,
-                                              Variable
-                                                (Stmt.Location,
-                                                 Prelude_Key (">>=")),
-                                              Stmt.Value),
-                                           Variable (Stmt.Location, Ok)));
-                        begin
-                           return E_Let;
-                        end;
-                     end;
+                     --  p <- e ; rest  ==>  e >>= ok, where ok p = rest,
+                     --  and ok _ = fail "..." when p can fail (#180).
+                     return Syntax.Expressions.Pattern_Bind
+                       (Location => Stmt.Location,
+                        Pattern  => Stmt.Pattern,
+                        Value    => Stmt.Value,
+                        Rest     => To_Expression (Next_Pos),
+                        Bind     =>
+                          Variable (Stmt.Location, Prelude_Key (">>=")),
+                        Fail     =>
+                          Variable (Stmt.Location, Prelude_Key ("fail")),
+                        Env      => Context.Environment);
                   end if;
                when Let_Statement =>
                   return Syntax.Expressions.Let

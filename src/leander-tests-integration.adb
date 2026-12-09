@@ -857,6 +857,11 @@ package body Leander.Tests.Integration is
          "user error (uncaught)",
          Action => True);
       Test_Runtime_Error
+        ("runtime error: a do bind that does not match in IO",
+         "do { [x] <- return [1, 2]; return x }",
+         "Pattern match failure in do expression",
+         Action => True);
+      Test_Runtime_Error
         ("runtime error: read with no parse",
          "(read ""[1,"" ++ [0]) == [0]",
          "Prelude.read: no parse");
@@ -2167,6 +2172,39 @@ package body Leander.Tests.Integration is
          Test_Root & "test_73_int_wrap.hs",
          "iwRoundTrip", "K",
          Handle);
+
+      --  MonadFail, and do binds of patterns that can fail (#180)
+
+      Test_Module
+        ("module: MonadFail: a list skips a value that does not match",
+         Test_Root & "test_74_monad_fail.hs",
+         "mfList", "K",
+         Handle);
+      Test_Module
+        ("module: MonadFail: Maybe gives Nothing",
+         Test_Root & "test_74_monad_fail.hs",
+         "mfMaybe", "K",
+         Handle);
+      Test_Module
+        ("module: MonadFail: fail in lists and Maybe",
+         Test_Root & "test_74_monad_fail.hs",
+         "mfFail", "K",
+         Handle);
+      Test_Module
+        ("module: MonadFail: a literal pattern",
+         Test_Root & "test_74_monad_fail.hs",
+         "mfLiteral", "K",
+         Handle);
+      Test_Module
+        ("module: MonadFail: a pattern that cannot fail needs no instance",
+         Test_Root & "test_74_monad_fail.hs",
+         "mfCannotFail", "K",
+         Handle);
+      Test_Module_Action
+        ("module: MonadFail: IO fails with an IOError",
+         Test_Root & "test_74_monad_fail.hs",
+         "mfIO", "K",
+         Handle);
       Test_Module
         ("module: a ratio shown",
          Test_Root & "test_70_ratio.hs",
@@ -3455,6 +3493,11 @@ package body Leander.Tests.Integration is
       Test_Module_Fails
         ("module: Prelude.runIO is not exported",
          Modules_Root & "bad/BadRunIOQualified.hs");
+
+      --  Either has no MonadFail instance (#180).
+      Test_Module_Fails
+        ("module: a bind that can fail needs MonadFail",
+         Modules_Root & "bad/BadMonadFail.hs");
 
       Test_Module_Fails
         ("module: a synonym hidden from the Prelude is out of scope",

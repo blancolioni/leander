@@ -1,5 +1,5 @@
 module Control.Monad
-  ( Functor(..), Monad(..), mapM, mapM_, sequence, sequence_, (=<<),
+  ( Functor(..), Monad(..), MonadFail(..), mapM, mapM_, sequence, sequence_, (=<<),
     when, unless, forM, forM_, foldM, foldM_, replicateM, replicateM_,
     zipWithM, zipWithM_, liftM, liftM2
   ) where
