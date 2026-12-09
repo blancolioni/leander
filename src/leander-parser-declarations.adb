@@ -502,6 +502,126 @@ package body Leander.Parser.Declarations is
          end if;
       end Parse_Fields;
 
+      function Is_Constructor_Operator (Name : String) return Boolean
+      is (Name'Length > 1 and then Name (Name'First) = ':');
+      --  A constructor operator, such as ":+".  ":" alone is built in.
+
+      --------------------------
+      -- At_Infix_Constructor --
+      --------------------------
+
+      function At_Infix_Constructor return Boolean is
+
+         function Kind (Ahead : Natural) return Token
+         is (if Ahead = 0 then Tok else Next_Tok (Ahead));
+
+         function Text (Ahead : Natural) return String
+         is (if Ahead = 0 then Tok_Text else Tok_Text (Ahead));
+
+         Depth : Natural := 0;
+         Index : Natural := 0;
+      begin
+         --  A constructor operator outside any brackets, before the end
+         --  of this constructor.
+         loop
+            case Kind (Index) is
+               when Tok_Left_Paren | Tok_Left_Bracket | Tok_Left_Brace =>
+                  Depth := Depth + 1;
+               when Tok_Right_Paren | Tok_Right_Bracket | Tok_Right_Brace =>
+                  exit when Depth = 0;
+                  Depth := Depth - 1;
+               when Tok_Vertical_Bar | Tok_Semi | Tok_Deriving
+                  | Tok_Equal | Tok_End_Of_File
+                  =>
+                  exit when Depth = 0;
+               when Tok_Identifier =>
+                  if Depth = 0
+                    and then Is_Constructor_Operator (Text (Index))
+                  then
+                     return True;
+                  end if;
+               when Tok_Back_Tick =>
+                  if Depth = 0
+                    and then Kind (Index + 1) = Tok_Identifier
+                    and then Is_Constructor (Text (Index + 1))
+                    and then Kind (Index + 2) = Tok_Back_Tick
+                  then
+                     return True;
+                  end if;
+               when others =>
+                  null;
+            end case;
+            Index := Index + 1;
+         end loop;
+         return False;
+      end At_Infix_Constructor;
+
+      -------------------------------
+      -- Scan_Constructor_Operator --
+      -------------------------------
+
+      function Scan_Constructor_Operator return String is
+      begin
+         if Tok = Tok_Back_Tick then
+            Scan;
+            declare
+               Name : constant String := Tok_Text;
+            begin
+               Scan;
+               Scan;
+               return Name;
+            end;
+         elsif Tok = Tok_Identifier
+           and then Is_Constructor_Operator (Tok_Text)
+         then
+            declare
+               Name : constant String := Tok_Text;
+            begin
+               Scan;
+               return Name;
+            end;
+         else
+            Error ("expected a constructor operator");
+            raise Parse_Error;
+         end if;
+      end Scan_Constructor_Operator;
+
+      ---------------------
+      -- Add_Constructor --
+      ---------------------
+
+      procedure Add_Constructor
+        (Data     : Leander.Core.Types.Reference;
+         Con_Name : String;
+         Con_Args : Syntax_Type_Vectors.Vector;
+         Labels   : Leander.Names.Name_Array;
+         Infix    : Boolean)
+      is
+         Count    : constant Natural := Natural (Con_Args.Length);
+         Con_Type : Leander.Core.Types.Reference := Data;
+      begin
+         Con_Count := Con_Count + 1;
+         if Is_Newtype and then Count /= 1 then
+            Error
+              ("a newtype constructor takes exactly one"
+               & " argument; " & Con_Name & " takes"
+               & Natural'Image (Count));
+         end if;
+
+         for I in reverse 1 .. Count loop
+            Con_Type :=
+              Leander.Core.Types.Fn
+                (Con_Args.Element (I).To_Core, Con_Type);
+         end loop;
+
+         Builder.Add_Con
+           (Leander.Core.To_Conid (Con_Name),
+            Leander.Core.Schemes.Quantify
+              (Con_Type.Get_Tyvars, [], Con_Type),
+            Labels => Labels,
+            Infix  => Infix);
+      end Add_Constructor;
+
    begin
       pragma Assert (Tok = (if Is_Newtype then Tok_Newtype else Tok_Data));
       Scan;
@@ -540,7 +660,37 @@ package body Leander.Parser.Declarations is
          Builder.Start (Data, Is_Newtype => Is_Newtype);
 
          loop
-            if not At_Constructor then
+            if (Tok = Tok_Identifier
+                and then Is_Constructor_Operator (Tok_Text))
+              or else Tok = Tok_Back_Tick
+            then
+               Error ("expected a type before the constructor operator");
+               while Tok not in Tok_Vertical_Bar | Tok_Semi
+                              | Tok_Right_Brace | Tok_End_Of_File
+               loop
+                  Scan;
+               end loop;
+            elsif At_Infix_Constructor then
+               --  btype conop btype, either side with a strictness flag
+               --  (Haskell 2010, section 4.2.1; #249).
+               declare
+                  Con_Args : Syntax_Type_Vectors.Vector;
+               begin
+                  Skip_Strictness_Flag;
+                  Con_Args.Append
+                    (Parser.Types.Parse_Type_Expression (Context));
+                  declare
+                     Con_Name : constant String :=
+                                  Scan_Constructor_Operator;
+                  begin
+                     Skip_Strictness_Flag;
+                     Con_Args.Append
+                       (Parser.Types.Parse_Type_Expression (Context));
+                     Add_Constructor
+                       (Data, Con_Name, Con_Args, [], Infix => True);
+                  end;
+               end;
+            elsif not At_Constructor then
                Error ("expected constructor");
                while Tok not in Tok_Vertical_Bar | Tok_Semi
                               | Tok_Right_Brace | Tok_End_Of_File
@@ -549,11 +699,12 @@ package body Leander.Parser.Declarations is
                end loop;
             else
                declare
-                  Con_Name : constant String := Tok_Text;
+                  --  A constructor operator may be declared prefix, in
+                  --  parentheses: (:+) Int Int.
+                  Con_Name : constant String := Scan_Identifier;
                   Con_Args : Syntax_Type_Vectors.Vector;
                   Labels   : Name_Vectors.Vector;
                begin
-                  Scan;
                   if Tok = Tok_Left_Brace then
                      Parse_Fields (Con_Args, Labels);
                   else
@@ -566,30 +717,10 @@ package body Leander.Parser.Declarations is
                      end loop;
                   end if;
 
-                  declare
-                     Count    : constant Natural := Natural (Con_Args.Length);
-                     Con_Type : Leander.Core.Types.Reference := Data;
-                  begin
-                     Con_Count := Con_Count + 1;
-                     if Is_Newtype and then Count /= 1 then
-                        Error
-                          ("a newtype constructor takes exactly one"
-                           & " argument; " & Con_Name & " takes"
-                           & Natural'Image (Count));
-                     end if;
-
-                     for I in reverse 1 .. Count loop
-                        Con_Type :=
-                          Leander.Core.Types.Fn
-                            (Con_Args.Element (I).To_Core, Con_Type);
-                     end loop;
-
-                     Builder.Add_Con
-                       (Leander.Core.To_Conid (Con_Name),
-                        Leander.Core.Schemes.Quantify
-                          (Con_Type.Get_Tyvars, [], Con_Type),
-                        Labels => [for Label of Labels => Label]);
-                  end;
+                  Add_Constructor
+                    (Data, Con_Name, Con_Args,
+                     [for Label of Labels => Label],
+                     Infix => False);
                end;
             end if;
             if Tok = Tok_Vertical_Bar then
@@ -598,6 +729,12 @@ package body Leander.Parser.Declarations is
                exit;
             end if;
          end loop;
+
+         --  Every constructor was in error, and has been reported.
+         if Con_Count = 0 then
+            Skip_Declaration;
+            return;
+         end if;
 
          if Is_Newtype and then Con_Count > 1 then
             Error ("a newtype declares exactly one constructor");

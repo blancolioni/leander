@@ -147,6 +147,14 @@ package Leander.Parser is
 
    function Current_Source_Location return Leander.Source.Source_Location;
 
+   function Operator_Priority
+     (Context  : Parse_Context'Class;
+      Operator : String)
+      return Natural;
+   --  The precedence the module Context parses gives Operator, as
+   --  written: 9 if no fixity has been declared for it so far (Haskell
+   --  2010, section 4.4.2).
+
 private
 
    function Is_Alphanumeric_Identifier (Name : String) return Boolean;

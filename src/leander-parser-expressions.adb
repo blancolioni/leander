@@ -1887,4 +1887,14 @@ package body Leander.Parser.Expressions is
       end;
    end With_Signature;
 
+   -----------------
+   -- Priority_Of --
+   -----------------
+
+   function Priority_Of
+     (Context  : Parse_Context'Class;
+      Operator : String)
+      return Natural
+   is (Natural (Fixity_Of (Fixity_Key (Context, Operator)).Priority));
+
 end Leander.Parser.Expressions;

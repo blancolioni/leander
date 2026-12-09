@@ -40,6 +40,12 @@ package body Leander.Data_Types.Serialize is
          end;
       end loop;
 
+      --  Then which constructors are infix (#249), last for the same
+      --  reason.
+      for I in 1 .. This.Constructor_Count loop
+         W.Put_U8 (Boolean'Pos (This.Constructor_Is_Infix (I)));
+      end loop;
+
       return W.To_Bytes;
    end Encode;
 
@@ -56,6 +62,11 @@ package body Leander.Data_Types.Serialize is
       Builder : Leander.Data_Types.Builder.Data_Type_Builder;
       Names   : array (1 .. Cn) of Core.Conid;
       Schemes : array (1 .. Cn) of Nullable_Scheme;
+
+      type Label_Access is access constant Leander.Names.Name_Array;
+      Labels  : array (1 .. Cn) of Label_Access :=
+                  [others => new Leander.Names.Name_Array'([])];
+      Infix   : array (1 .. Cn) of Boolean := [others => False];
    begin
       Builder.Start (Applied, Is_Newtype => Newtype);
       for I in 1 .. Cn loop
@@ -64,21 +75,28 @@ package body Leander.Data_Types.Serialize is
       end loop;
 
       for I in 1 .. Cn loop
-         if C > Bytes'Last then
-            Builder.Add_Con (Names (I), Core.Schemes.Reference (Schemes (I)));
-         else
-            declare
-               Count  : constant Natural := BB.Get_U32 (Bytes, C);
-               Labels : Leander.Names.Name_Array (1 .. Count);
-            begin
-               for J in Labels'Range loop
-                  Labels (J) :=
-                    Leander.Names.To_Leander_Name (BB.Get_String (Bytes, C));
-               end loop;
-               Builder.Add_Con
-                 (Names (I), Core.Schemes.Reference (Schemes (I)), Labels);
-            end;
-         end if;
+         exit when C > Bytes'Last;
+         declare
+            Count : constant Natural := BB.Get_U32 (Bytes, C);
+            Ls    : Leander.Names.Name_Array (1 .. Count);
+         begin
+            for J in Ls'Range loop
+               Ls (J) :=
+                 Leander.Names.To_Leander_Name (BB.Get_String (Bytes, C));
+            end loop;
+            Labels (I) := new Leander.Names.Name_Array'(Ls);
+         end;
+      end loop;
+
+      for I in 1 .. Cn loop
+         exit when C > Bytes'Last;
+         Infix (I) := BB.Get_U8 (Bytes, C) /= 0;
+      end loop;
+
+      for I in 1 .. Cn loop
+         Builder.Add_Con
+           (Names (I), Core.Schemes.Reference (Schemes (I)),
+            Labels (I).all, Infix (I));
       end loop;
       Builder.Build;
       return Builder.Data_Type;

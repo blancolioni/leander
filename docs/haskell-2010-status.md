@@ -74,7 +74,7 @@ Last checked against `f17c29c` (2026-10-09), by running each form through
 | Type synonyms (`type`) | ✅ | Parameterised aliases expand in `To_Core`. A synonym is a type name of its module, imported and exported like one (#164). |
 | Record syntax (fields, selectors, update) | ✅ | As in Haskell 2010 sections 3.15, 3.17.1 and 4.2.1 (#33): labelled declarations, for `newtype` too, selector functions, construction `C { f = e }` (a field left out is an error if used), update `e { f = e' }` (which may change the type), patterns `C { f = p }` and `C {}`, and record forms of derived `Show` and `Read`. `T(..)` exports and imports a type's labels. Labels may be written qualified, but an update through a qualified-only import fails, because qualified constructor patterns do (#176). Strictness flags are accepted and ignored. |
 | Strictness annotations `!` | ❌ | `data P = P !Int` fails with "expected an atomic expression". |
-| Infix / operator constructors in `data` | ❌ | Prefix constructors only. |
+| Infix / operator constructors in `data` | ✅ | `a :+ b` and ``a `C` b``, either side with a strictness flag, and an operator declared prefix as `(:+) a b` (section 4.2.1; #249). A derived `Show` and `Read` write and read a constructor as it was declared, at its operator's precedence (section 11.4), which is the fixity declared before the `data` declaration. |
 
 ## Deriving
 

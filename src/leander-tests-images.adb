@@ -270,6 +270,73 @@ package body Leander.Tests.Images is
          end if;
       end;
 
+      --  Which constructors are infix (#249) is what a derived Show and
+      --  Read go by.
+      declare
+         Infix_Path : constant String := "test_infix.skix";
+         Infix_Ok   : Boolean := False;
+         Prefix_Ok  : Boolean := False;
+
+         procedure On_Data_Type
+           (Export_Name : String;
+            Bytes       : Ada.Streams.Stream_Element_Array);
+
+         ------------------
+         -- On_Data_Type --
+         ------------------
+
+         procedure On_Data_Type
+           (Export_Name : String;
+            Bytes       : Ada.Streams.Stream_Element_Array)
+         is
+            Prefix : constant String := "datatype:";
+         begin
+            if Export_Name'Length > Prefix'Length
+              and then Export_Name (Export_Name'First
+                                     .. Export_Name'First + Prefix'Length - 1)
+                       = Prefix
+            then
+               declare
+                  DT : constant Leander.Data_Types.Reference :=
+                         Leander.Data_Types.Serialize.Decode (Bytes);
+                  Name : constant String :=
+                           Leander.Core.To_String (DT.Id);
+               begin
+                  if Name = "Tree" then
+                     --  Leaf a | Tree a :^: Tree a
+                     Infix_Ok := DT.Constructor_Is_Infix (2);
+                     Prefix_Ok := not DT.Constructor_Is_Infix (1);
+                  end if;
+               end;
+            end if;
+         end On_Data_Type;
+
+      begin
+         declare
+            H : Leander.Handle := Leander.Create;
+         begin
+            H.Load_Module
+              ("./share/leander/tests/integration/"
+               & "test_71_infix_constructors.hs");
+            H.Dump_Module
+              (Infix_Path,
+               "./share/leander/tests/integration/"
+               & "test_71_infix_constructors.hs",
+               "test_71_infix_constructors");
+            H.Close;
+         end;
+
+         Skit.Handles.Images.Read_Annotations
+           (Infix_Path, On_Data_Type'Access);
+
+         Test ("infix.skix: an infix constructor stays infix", Infix_Ok);
+         Test ("infix.skix: a prefix constructor stays prefix", Prefix_Ok);
+
+         if Ada.Directories.Exists (Infix_Path) then
+            Ada.Directories.Delete_File (Infix_Path);
+         end if;
+      end;
+
       --  Phase 4 integration: Leander.Create looks for a sibling .skix next
       --  to the real Prelude.hs it loads and, if it is fresh and carries the
       --  full declarative-metadata marker (see issue #65), builds Env

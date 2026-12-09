@@ -11,7 +11,8 @@ package body Leander.Data_Types.Builder is
      (This   : in out Data_Type_Builder'Class;
       Name   : Leander.Core.Conid;
       Scheme : Leander.Core.Schemes.Reference;
-      Labels : Leander.Names.Name_Array := [])
+      Labels : Leander.Names.Name_Array := [];
+      Infix  : Boolean := False)
    is
    begin
       This.Cons.Append
@@ -19,7 +20,8 @@ package body Leander.Data_Types.Builder is
            (Id     => Name,
             Scheme => Nullable_Scheme_Reference (Scheme),
             Labels => (if Labels'Length = 0 then null
-                       else new Leander.Names.Name_Array'(Labels))));
+                       else new Leander.Names.Name_Array'(Labels)),
+            Infix  => Infix));
    end Add_Con;
 
    -----------
@@ -87,7 +89,8 @@ package body Leander.Data_Types.Builder is
                  Calculus.Lambda
                    (Pat_Ids (Pat_Ids'First),
                     Calculus.Symbol (Pat_Ids (Pat_Ids'First))),
-               Labels   => CR.Labels);
+               Labels   => CR.Labels,
+               Infix    => CR.Infix);
          end if;
 
          for Id of Pat_Ids loop
@@ -103,7 +106,8 @@ package body Leander.Data_Types.Builder is
            (Con_Name => Id,
             Con_Type => Scheme,
             Con_Defn => E,
-            Labels   => This.Cons (Index).Labels);
+            Labels   => This.Cons (Index).Labels,
+            Infix    => This.Cons (Index).Infix);
       end Create_Con_Record;
 
    begin

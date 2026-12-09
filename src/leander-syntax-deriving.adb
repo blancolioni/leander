@@ -110,6 +110,21 @@ package body Leander.Syntax.Deriving is
       return String
    is (Leander.Core.To_String (DT.Constructor_Name (Index)));
 
+   function Lex_Name (Text : String) return Leander.Names.Leander_Name
+   is (Leander.Names.To_Leander_Name (Text));
+
+   function Is_Operator (Name : String) return Boolean
+   is (Name'Length > 0 and then Name (Name'First) = ':');
+   --  A constructor operator, such as ":+".
+
+   function Prefix_Name (Name : String) return String
+   is (if Is_Operator (Name) then "(" & Name & ")" else Name);
+   --  Name as a prefix constructor is written: "(:+)" for ":+".
+
+   function Infix_Name (Name : String) return String
+   is (if Is_Operator (Name) then Name else "`" & Name & "`");
+   --  Name as an infix constructor is written: "`C`" for "C".
+
    function Is_Enumeration
      (DT : Leander.Data_Types.Reference)
       return Boolean
@@ -413,15 +428,39 @@ package body Leander.Syntax.Deriving is
                      String_Expr (Loc, Text)));
 
          begin
-            if X_Names'Length = 0 then
-               Body_E := Show_String (Name);
+            if DT.Constructor_Is_Infix (I) then
+               --  showsPrec d (x1 :+ x2) =
+               --    showParen (d > p)
+               --      (showsPrec (p + 1) x1 . showString " :+ "
+               --       . showsPrec (p + 1) x2)
+               --
+               --  where p is the operator's precedence (section 11.4).
+               declare
+                  P : constant Natural :=
+                        Leander.Parser.Operator_Priority (Context, Name);
+               begin
+                  Body_E :=
+                    Op (Loc, "showParen",
+                        Op (Loc, ">", Var_Expr (Loc, D_Name),
+                            Int_Expr (Loc, P)),
+                        Op (Loc, ".",
+                            Op (Loc, "showsPrec", Int_Expr (Loc, P + 1),
+                                Var_Expr (Loc, Image (X_Names (1)))),
+                            Op (Loc, ".",
+                                Show_String (" " & Infix_Name (Name) & " "),
+                                Op (Loc, "showsPrec", Int_Expr (Loc, P + 1),
+                                    Var_Expr (Loc, Image (X_Names (2)))))));
+               end;
+            elsif X_Names'Length = 0 then
+               Body_E := Show_String (Prefix_Name (Name));
             elsif Labels'Length > 0 then
                Body_E := Show_String ("}");
                for K in reverse X_Names'Range loop
                   Body_E :=
                     Op (Loc, ".",
                         Show_String
-                          ((if K = X_Names'First then Name & " {"
+                          ((if K = X_Names'First
+                            then Prefix_Name (Name) & " {"
                             else ", ")
                            & Leander.Names.To_String (Labels (K)) & " = "),
                         Op (Loc, ".",
@@ -453,7 +492,7 @@ package body Leander.Syntax.Deriving is
                      Op (Loc, ">", Var_Expr (Loc, D_Name), Int_Expr (Loc, 10)),
                      Op (Loc, ".",
                          App (Loc, Prelude_Var (Loc, "showString"),
-                              String_Expr (Loc, Name & " ")),
+                              String_Expr (Loc, Prefix_Name (Name) & " ")),
                          Body_E));
             end if;
 
@@ -742,45 +781,87 @@ package body Leander.Syntax.Deriving is
       function Alternative (I : Positive) return Expression is
          Name    : constant String := Con_Name (DT, I);
          Arity   : constant Natural := DT.Constructor_Arity (I);
+         Infix   : constant Boolean := DT.Constructor_Is_Infix (I);
+         P       : constant Natural :=
+                     (if Infix
+                      then Leander.Parser.Operator_Priority (Context, Name)
+                      else 10);
+
+         --  The constructor's name as the Prelude's lex splits it: "C",
+         --  "(", ":+", ")" for a prefix ":+", or "`", "C", "`" for an
+         --  infix "C".
+         Name_Tokens : constant Name_List :=
+                         (if Infix and then not Is_Operator (Name)
+                          then [Lex_Name ("`"), Lex_Name (Name),
+                                Lex_Name ("`")]
+                          elsif not Infix and then Is_Operator (Name)
+                          then [Lex_Name ("("), Lex_Name (Name),
+                                Lex_Name (")")]
+                          else [1 => Lex_Name (Name)]);
+
+         --  Each step lexes a token of the name, or reads a field: the
+         --  name and then the fields, or for an infix constructor the
+         --  first field, the name and the second.
+         Steps   : constant Positive := Name_Tokens'Length + Arity;
+
+         function Field_Of (Step : Positive) return Natural
+         is (if Infix
+             then (if Step = 1 then 1
+                   elsif Step = Steps then 2
+                   else 0)
+             elsif Step > Name_Tokens'Length
+             then Step - Name_Tokens'Length
+             else 0);
+         --  Which field Step reads, or 0 if it lexes a token.
+
+         function Token_Of (Step : Positive) return String
+         is (Leander.Names.To_String
+               (Name_Tokens (Name_Tokens'First
+                             + (if Infix then Step - 2 else Step - 1))));
+
          Inner_R : constant String := Fresh;
-         P_Name  : constant String := Fresh;
-         Q_Names : constant Name_List := Fresh_Names (Arity);
+         S_Names : constant Name_List := Fresh_Names (Steps);
          Value   : Expression := Con_Expr (Loc, Name);
-         Rest    : Expression;
          Chain   : Expression;
       begin
          if Arity > 0 and then DT.Constructor_Labels (I)'Length > 0 then
             return Record_Alternative (I);
          end if;
 
-         for K in 1 .. Arity loop
-            Value := App (Loc, Value, Field ("fst", Image (Q_Names (K))));
+         for Step in 1 .. Steps loop
+            if Field_Of (Step) > 0 then
+               Value :=
+                 App (Loc, Value, Field ("fst", Image (S_Names (Step))));
+            end if;
          end loop;
 
-         Rest := Field ("snd", (if Arity = 0 then P_Name
-                                else Image (Q_Names (Arity))));
          Chain :=
            App (Loc, Prelude_Var (Loc, "return"),
-                App (Loc, App (Loc, Con_Expr (Loc, "(,)"), Value), Rest));
+                App (Loc, App (Loc, Con_Expr (Loc, "(,)"), Value),
+                     Field ("snd", Image (S_Names (Steps)))));
 
-         for K in reverse 1 .. Arity loop
-            Chain :=
-              Bind (Op (Loc, "readsPrec", Int_Expr (Loc, 11),
-                        Field ("snd", (if K = 1 then P_Name
-                                       else Image (Q_Names (K - 1))))),
-                    Image (Q_Names (K)),
-                    Chain);
+         for Step in reverse 1 .. Steps loop
+            declare
+               Input  : constant Expression :=
+                          (if Step = 1 then Var_Expr (Loc, Inner_R)
+                           else Field ("snd", Image (S_Names (Step - 1))));
+               P_Name : constant String := Fresh;
+            begin
+               Chain :=
+                 Bind ((if Field_Of (Step) > 0
+                        then Op (Loc, "readsPrec", Int_Expr (Loc, P + 1),
+                                 Input)
+                        else Op (Loc, "filter",
+                                 Lambda (P_Name,
+                                         Op (Loc, "==",
+                                             Field ("fst", P_Name),
+                                             String_Expr
+                                               (Loc, Token_Of (Step)))),
+                                 App (Loc, Prelude_Var (Loc, "lex"), Input))),
+                       Image (S_Names (Step)),
+                       Chain);
+            end;
          end loop;
-
-         Chain :=
-           Bind (Op (Loc, "filter",
-                     Lambda (P_Name,
-                             Op (Loc, "==", Field ("fst", P_Name),
-                                 String_Expr (Loc, Name))),
-                     App (Loc, Prelude_Var (Loc, "lex"),
-                          Var_Expr (Loc, Inner_R))),
-                 P_Name,
-                 Chain);
 
          return App
            (Loc,
@@ -788,7 +869,7 @@ package body Leander.Syntax.Deriving is
                 (if Arity = 0
                  then Prelude_Con (Loc, "False")
                  else Op (Loc, ">", Var_Expr (Loc, D_Name),
-                          Int_Expr (Loc, 10))),
+                          Int_Expr (Loc, P))),
                 Lambda (Inner_R, Chain)),
             Var_Expr (Loc, R_Name));
       end Alternative;
