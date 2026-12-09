@@ -1902,6 +1902,46 @@ package body Leander.Tests.Integration is
         ("module: an expression signature too general for its body",
          Test_Root & "test_66_expression_signature_general.hs");
       Test_Module
+        ("module: Char literal equations",
+         Test_Root & "test_67_char_string_patterns.hs",
+         "cpVowels", "K",
+         Handle);
+      Test_Module
+        ("module: nested Char literals fall through",
+         Test_Root & "test_67_char_string_patterns.hs",
+         "cpNested", "K",
+         Handle);
+      Test_Module
+        ("module: String literal equations",
+         Test_Root & "test_67_char_string_patterns.hs",
+         "cpString", "K",
+         Handle);
+      Test_Module
+        ("module: Char and String literals in case",
+         Test_Root & "test_67_char_string_patterns.hs",
+         "cpCases", "K",
+         Handle);
+      Test_Module
+        ("module: literal patterns in a tuple",
+         Test_Root & "test_67_char_string_patterns.hs",
+         "cpTuples", "K",
+         Handle);
+      Test_Module
+        ("module: an EZConfig-style key parser",
+         Test_Root & "test_67_char_string_patterns.hs",
+         "cpParseKey", "K",
+         Handle);
+      Test_Module
+        ("module: Char literals after a guard",
+         Test_Root & "test_67_char_string_patterns.hs",
+         "cpGuards", "K",
+         Handle);
+      Test_Module
+        ("module: a Char literal in a lambda",
+         Test_Root & "test_67_char_string_patterns.hs",
+         "cpLambda", "K",
+         Handle);
+      Test_Module
         ("module: an as-pattern",
          Test_Root & "test_58_as_patterns.hs",
          "asFocused", "2",

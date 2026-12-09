@@ -40,7 +40,15 @@ package body Leander.Syntax.Patterns is
      (Location : Leander.Source.Source_Location;
       Image    : String)
       return Reference
-   is (Literals.String_Literal (Location, Image));
+   is (if Image = ""
+       then Constructor (Location, "[]", [])
+       else Constructor
+         (Location, ":",
+          [Character_Literal (Location, Character'Pos (Image (Image'First))),
+           String_Literal (Location, Image (Image'First + 1 .. Image'Last))]));
+   --  A string is a list of characters, and so is its pattern: "ab" is
+   --  'a' : 'b' : [], which is matched one character at a time like any
+   --  nested pattern (Haskell 2010, section 3.17; #190).
 
    function Float_Literal
      (Location : Leander.Source.Source_Location;
