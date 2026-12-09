@@ -1135,11 +1135,7 @@ package body Leander.Parser.Declarations is
          --  without parentheses (#215); "C T" with no "=>" after it is
          --  the instance itself.
          Constraint : constant Leander.Core.Predicates.Predicate_Array :=
-                        (if Tok = Tok_Left_Paren
-                           or else (Tok = Tok_Identifier
-                                    and then Next_Tok = Tok_Identifier
-                                    and then Next_Tok (2)
-                                               = Tok_Double_Right_Arrow)
+                        (if Leander.Parser.Types.At_Context (Context)
                          then Leander.Parser.Types.Parse_Constraint (Context)
                          else []);
       begin
