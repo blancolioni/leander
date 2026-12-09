@@ -11,6 +11,7 @@ with Leander.Core.Qualified_Types;
 with Leander.Core.Qualifiers;
 with Leander.Core.Substitutions;
 with Leander.Core.Types.Unification;
+with Leander.Core.Tyvars;
 with Leander.Environment.Prelude;
 with Leander.Errors;
 with Leander.Names.Maps;
@@ -1043,6 +1044,113 @@ package body Leander.Environment is
                      Inst_Type    : constant Leander.Core.Types.Reference :=
                                       Inst.Element.Predicate.Get_Type;
                      New_Bindings : Leander.Core.Binding_Groups.Reference;
+
+                     function Method_Dictionaries
+                       (Id      : Core.Varid;
+                        Binding : Leander.Core.Bindings.Reference;
+                        Calc    : Leander.Calculus.Tree)
+                        return Leander.Calculus.Tree;
+
+                     -------------------------
+                     -- Method_Dictionaries --
+                     -------------------------
+
+                     function Method_Dictionaries
+                       (Id      : Core.Varid;
+                        Binding : Leander.Core.Bindings.Reference;
+                        Calc    : Leander.Calculus.Tree)
+                        return Leander.Calculus.Tree
+                     is
+                        use type Leander.Core.Bindings.Reference;
+
+                        --  The scheme the method's binding was given, as
+                        --  below: the class's, or its default's.
+                        Scheme : constant Leander.Core.Schemes.Reference :=
+                          (if Inst.Bindings.Lookup
+                             (Leander.Names.Leander_Name (Id)) /= null
+                           then Class.Method_Scheme (Id)
+                           else This.Type_Env.Element
+                             (Leander.Names.To_Leander_Name
+                                ("default:"
+                                 & Core.To_String (Class.Id)
+                                 & ":" & Core.To_String (Id))));
+                        Gs     : constant
+                          Leander.Core.Predicates.Predicate_Array :=
+                            Scheme.Fresh_Instance.Predicates;
+                        Ds     : constant
+                          Leander.Core.Predicates.Predicate_Array :=
+                            Binding.Dictionaries;
+
+                        --  The binding's dictionaries are the instance's
+                        --  context, then the scheme's.
+                        Offset : constant Integer := Ds'Length - Gs'Length;
+                        Own    : Leander.Core.Predicates.Predicate_Array
+                          (1 .. Gs'Length);
+                        Count  : Natural := 0;
+                        Result : Leander.Calculus.Tree := Calc;
+
+                        function Class_Vars
+                          (From : Positive)
+                           return Leander.Core.Tyvars.Tyvar_Array
+                        is (if From > Gs'Last then [1 .. 0 => <>]
+                            elsif Gs (From).Class_Name
+                              = Core.To_String (Class.Id)
+                            then Gs (From).Get_Type.Get_Tyvars
+                            else Class_Vars (From + 1));
+                        --  The type variables of the class's predicate,
+                        --  the first of its class in the scheme.
+
+                        Class_Tyvars : constant
+                          Leander.Core.Tyvars.Tyvar_Array :=
+                            Class_Vars (Gs'First);
+                     begin
+                        --  A method's own context -- Num b, in
+                        --  conv :: Num b => a -> b -- is the part of the
+                        --  scheme that does not mention the class's type
+                        --  variable.  A use site applies those dictionaries
+                        --  to the method it selects, after the class's, in
+                        --  the method's declared order, so the method takes
+                        --  them as parameters (issue #247).  Left free,
+                        --  they would be taken by the dictionary itself,
+                        --  below.
+                        for I in Gs'Range loop
+                           declare
+                              Vs : constant Leander.Core.Tyvars.Tyvar_Array
+                                := Gs (I).Get_Type.Get_Tyvars;
+                           begin
+                              if Vs'Length > 0
+                                and then Leander.Core.Tyvars.Intersection
+                                  (Vs, Class_Tyvars)'Length = 0
+                              then
+                                 declare
+                                    P : constant
+                                      Leander.Core.Predicates.Instance :=
+                                        Ds (Ds'First + Offset
+                                            + I - Gs'First);
+                                 begin
+                                    Count := Count + 1;
+                                    Own (Count) :=
+                                      Leander.Core.Predicates.Predicate
+                                        (P.Class_Id,
+                                         Leander.Core.Types.Reference
+                                           (P.Get_Type.Apply
+                                              (Inst_Context
+                                                 .Current_Substitution)));
+                                 end;
+                              end if;
+                           end;
+                        end loop;
+
+                        Result := Leander.Core.Expressions.Supply_Superclasses
+                          (Result, Own (1 .. Count), Inst_Context,
+                           This'Unchecked_Access);
+                        for Q of reverse Own (1 .. Count) loop
+                           Result := Leander.Calculus.Lambda
+                             ("<" & Q.Show & ">", Result);
+                        end loop;
+                        return Result;
+                     end Method_Dictionaries;
+
                   begin
                      --  Build a new binding group where each method is
                      --  an EXPLICIT binding with a scheme specific to
@@ -1368,7 +1476,9 @@ package body Leander.Environment is
                                  begin
                                     D :=
                                       Leander.Calculus.Apply
-                                        (D, Calc);
+                                        (D,
+                                         Method_Dictionaries
+                                           (Id, Binding, Calc));
                                  end;
                               end if;
                            end;
