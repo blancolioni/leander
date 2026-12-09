@@ -1,4 +1,5 @@
 with Ada.Exceptions;
+with Ada.Strings.Unbounded;
 with Ada.Text_IO;
 
 package body Leander.Tests.Evaluation is
@@ -7,7 +8,10 @@ package body Leander.Tests.Evaluation is
      (Expression     : String;
       Expected_Type  : String;
       Expected_Value : String;
-      Handle         : Leander.Handle);
+      Handle         : Leander.Handle;
+      Action         : Boolean := False);
+   --  With Action, Expression is an IO action, and it is run as the driver
+   --  runs a program's main: the Prelude does not export runIO (#256).
 
    ---------------
    -- Run_Tests --
@@ -46,8 +50,9 @@ package body Leander.Tests.Evaluation is
       Test ("snd (123,456)", "Num a => a", "456", Handle);
       Test ("(*2) 3", "Num a => a", "6", Handle);
       Test ("length ""Hello""", "Int", "5", Handle);
-      Test ("runIO (putChar 'A')", "()", "I", Handle);
-      Test ("runIO (putStr ""Hello, world!\n"")", "()", "I", Handle);
+      Test ("putChar 'A'", "IO ()", "I", Handle, Action => True);
+      Test ("putStr ""Hello, world!\n""", "IO ()", "I", Handle,
+            Action => True);
 
       --  Expression signatures (#196).
       Test ("1 :: Int", "Int", "1", Handle);
@@ -76,7 +81,8 @@ package body Leander.Tests.Evaluation is
      (Expression     : String;
       Expected_Type  : String;
       Expected_Value : String;
-      Handle         : Leander.Handle)
+      Handle         : Leander.Handle;
+      Action         : Boolean := False)
    is
    begin
       declare
@@ -84,6 +90,19 @@ package body Leander.Tests.Evaluation is
       begin
          if Inferred_Type /= Expected_Type then
             Fail (Expression, Expected_Type, Inferred_Type);
+         elsif Action then
+            declare
+               use Ada.Strings.Unbounded;
+               Result : constant Leander.Outcome :=
+                          Handle.Try_Execute (Expression);
+            begin
+               if Result.Succeeded then
+                  Test (Expression, Expected_Value, To_String (Result.Value));
+               else
+                  Fail (Expression, Expected_Value,
+                        To_String (Result.Message));
+               end if;
+            end;
          else
             declare
                Value : constant String := Handle.Evaluate (Expression);

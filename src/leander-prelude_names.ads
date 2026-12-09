@@ -12,6 +12,14 @@ package Leander.Prelude_Names is
    --  Name itself in the Prelude, and "Prelude." & Name in any other
    --  module, which holds that however its Prelude import reads.
 
+   function Generated_Only (Name : String) return Boolean
+   is (Name = "runIO");
+   --  Whether Name is one of the Prelude's names that only generated code
+   --  refers to.  The Prelude withholds it, so no module can name it, but
+   --  every importer holds it under its Key (#256): runIO, which runs an
+   --  IO action as a pure value, is unsafePerformIO, and is only for the
+   --  driver to run a program's main.
+
    function Compiling return String;
    --  The name of the module being compiled.
 

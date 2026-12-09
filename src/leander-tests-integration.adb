@@ -31,7 +31,8 @@ package body Leander.Tests.Integration is
      (Label       : String;
       Expression  : String;
       Expected    : String;
-      Module_Path : String := "");
+      Module_Path : String := "";
+      Action      : Boolean := False);
 
    procedure Test_Output
      (Label       : String;
@@ -48,7 +49,8 @@ package body Leander.Tests.Integration is
    --  the characters written -- which shows whether output came as the
    --  input was read, or only after all of it.
    --  Evaluating Expression, in Module_Path if given, must raise
-   --  Runtime_Error with a message that contains Expected.
+   --  Runtime_Error with a message that contains Expected.  With Action,
+   --  Expression is an IO action, and it is run instead.
    --  Expression must fail to compile: Evaluate raises Compile_Error and
    --  runs nothing, and the handle still evaluates afterwards.
 
@@ -58,6 +60,23 @@ package body Leander.Tests.Integration is
       Expression     : String;
       Expected_Value : String;
       Handle         : Leander.Handle);
+
+   procedure Test_Module_Action
+     (Label          : String;
+      Module_Path    : String;
+      Statement      : String;
+      Expected_Value : String;
+      Handle         : Leander.Handle);
+   --  As Test_Module, but Statement is an IO action, run as the driver
+   --  runs a program's main, and Expected_Value is its result.
+
+   function Run_Action
+     (Handle    : Leander.Handle'Class;
+      Statement : String)
+      return String;
+   --  Run the IO action Statement, and return its result.  A failure
+   --  raises Program_Error with its message.  The Prelude does not export
+   --  runIO (#256), so this is how a test runs an action.
 
    ---------------
    -- Test_Eval --
@@ -240,18 +259,24 @@ package body Leander.Tests.Integration is
      (Label       : String;
       Expression  : String;
       Expected    : String;
-      Module_Path : String := "")
+      Module_Path : String := "";
+      Action      : Boolean := False)
    is
       Handle : Leander.Handle := Leander.Create (256 * 1024);
    begin
       if Module_Path /= "" then
          Handle.Load_Module (Module_Path);
       end if;
-      declare
-         Value : constant String := Handle.Evaluate (Expression);
-      begin
-         Fail (Label, "Runtime_Error", Value);
-      end;
+      if Action then
+         Handle.Execute (Expression);
+         Fail (Label, "Runtime_Error", "no error");
+      else
+         declare
+            Value : constant String := Handle.Evaluate (Expression);
+         begin
+            Fail (Label, "Runtime_Error", Value);
+         end;
+      end if;
       Handle.Close;
    exception
       when E : Leander.Runtime_Error =>
@@ -300,6 +325,45 @@ package body Leander.Tests.Integration is
          Error (Label,
                 Ada.Exceptions.Exception_Message (E));
    end Test_Module;
+
+   ------------------------
+   -- Test_Module_Action --
+   ------------------------
+
+   procedure Test_Module_Action
+     (Label          : String;
+      Module_Path    : String;
+      Statement      : String;
+      Expected_Value : String;
+      Handle         : Leander.Handle)
+   is
+   begin
+      Handle.Load_Module (Module_Path);
+      Test (Label, Expected_Value, Run_Action (Handle, Statement));
+   exception
+      when E : others =>
+         Error (Label,
+                Ada.Exceptions.Exception_Message (E));
+   end Test_Module_Action;
+
+   ----------------
+   -- Run_Action --
+   ----------------
+
+   function Run_Action
+     (Handle    : Leander.Handle'Class;
+      Statement : String)
+      return String
+   is
+      use Ada.Strings.Unbounded;
+      Result : constant Leander.Outcome := Handle.Try_Execute (Statement);
+   begin
+      if Result.Succeeded then
+         return To_String (Result.Value);
+      else
+         raise Program_Error with To_String (Result.Message);
+      end if;
+   end Run_Action;
 
    -----------------------
    -- Test_Module_Clean --
@@ -371,7 +435,7 @@ package body Leander.Tests.Integration is
       H.Load_Module (Module_Path);
       declare
          Result : constant String :=
-                    H.Evaluate ("runIO main");
+                    Run_Action (H, "main");
       begin
          if Result /= "I" then
             Fail (Label, "I", Result);
@@ -789,8 +853,9 @@ package body Leander.Tests.Integration is
 
       Test_Runtime_Error
         ("runtime error: an IOError nothing catches",
-         "runIO (ioError (userError ""uncaught""))",
-         "user error (uncaught)");
+         "ioError (userError ""uncaught"")",
+         "user error (uncaught)",
+         Action => True);
       Test_Runtime_Error
         ("runtime error: read with no parse",
          "(read ""[1,"" ++ [0]) == [0]",
@@ -1574,12 +1639,12 @@ package body Leander.Tests.Integration is
          Test_Root & "test_31_monad.hs",
          "mnMaybe", "K",
          Handle);
-      Test_Module
+      Test_Module_Action
         ("module: IO's return is the default",
          Test_Root & "test_31_monad.hs",
          "mnIO", "K",
          Handle);
-      Test_Module
+      Test_Module_Action
         ("module: IO's <*>",
          Test_Root & "test_31_monad.hs",
          "mnIOAp", "K",
@@ -2524,27 +2589,27 @@ package body Leander.Tests.Integration is
 
       --  IO actions fail with an IOError, which catch handles (issue #88)
 
-      Test_Module
+      Test_Module_Action
         ("module: IO errors: ieCaught",
          Test_Root & "test_38_io_errors.hs",
          "ieCaught", "K",
          Handle);
-      Test_Module
+      Test_Module_Action
         ("module: IO errors: ieFlow",
          Test_Root & "test_38_io_errors.hs",
          "ieFlow", "K",
          Handle);
-      Test_Module
+      Test_Module_Action
         ("module: IO errors: ieNoError",
          Test_Root & "test_38_io_errors.hs",
          "ieNoError", "K",
          Handle);
-      Test_Module
+      Test_Module_Action
         ("module: IO errors: ieNested",
          Test_Root & "test_38_io_errors.hs",
          "ieNested", "K",
          Handle);
-      Test_Module
+      Test_Module_Action
         ("module: IO errors: ieMapM",
          Test_Root & "test_38_io_errors.hs",
          "ieMapM", "K",
@@ -2554,7 +2619,7 @@ package body Leander.Tests.Integration is
          Test_Root & "test_38_io_errors.hs",
          "ieEq", "K",
          Handle);
-      Test_Module
+      Test_Module_Action
         ("module: IO errors: ieDo",
          Test_Root & "test_38_io_errors.hs",
          "ieDo", "K",
@@ -2895,66 +2960,66 @@ package body Leander.Tests.Integration is
       --  Phase 3: IO module tests
       --  Minimal IO
 
-      Test_Module
+      Test_Module_Action
         ("module: IO return",
          Test_Root & "test_05_io_return.hs",
-         "runIO main", "I",
+         "main", "I",
          Handle);
 
       --  IO with putChar
 
-      Test_Module
+      Test_Module_Action
         ("module: IO putChar",
          Test_Root & "test_06_io_putchar.hs",
-         "runIO main", "I",
+         "main", "I",
          Handle);
 
       --  IO with putStr
 
-      Test_Module
+      Test_Module_Action
         ("module: IO putStr",
          Test_Root & "test_07_io_putstr.hs",
-         "runIO main", "I",
+         "main", "I",
          Handle);
 
       --  Do notation
 
-      Test_Module
+      Test_Module_Action
         ("module: do notation",
          Test_Root & "test_08_do_notation.hs",
-         "runIO main", "I",
+         "main", "I",
          Handle);
 
       --  ($) and (++) operators
 
-      Test_Module
+      Test_Module_Action
         ("module: ($) and (++)",
          Test_Root & "test_09_dollar_concat.hs",
-         "runIO main", "I",
+         "main", "I",
          Handle);
 
       --  Tuples in IO context
 
-      Test_Module
+      Test_Module_Action
         ("module: tuples in IO",
          Test_Root & "test_10_tuples.hs",
-         "runIO main", "I",
+         "main", "I",
          Handle);
 
       --  mapM_ with list
 
-      Test_Module
+      Test_Module_Action
         ("module: mapM_",
          Test_Root & "test_11_mapM.hs",
-         "runIO main", "I",
+         "main", "I",
          Handle);
 
       --  Full test (near RunTests complexity)
 
-      Test_Module
+      Test_Module_Action
         ("module: full integration",
          Test_Root & "test_12_full.hs",
-         "runIO main", "I",
+         "main", "I",
          Handle);
 
       --  Phase 4: Handle API tests (--main path)
@@ -3299,6 +3364,16 @@ package body Leander.Tests.Integration is
       Test_Module_Fails
         ("module: import Prelude () brings in nothing",
          Modules_Root & "bad/BadEmptyPrelude.hs");
+
+      --  The Prelude withholds runIO, which is unsafePerformIO: a module
+      --  names it neither bare nor qualified (#256).
+      Test_Module_Fails
+        ("module: runIO is not exported",
+         Modules_Root & "bad/BadRunIO.hs");
+
+      Test_Module_Fails
+        ("module: Prelude.runIO is not exported",
+         Modules_Root & "bad/BadRunIOQualified.hs");
 
       Test_Module_Fails
         ("module: a synonym hidden from the Prelude is out of scope",

@@ -34,5 +34,6 @@ mnListDo    = sum (do { x <- [1, 2, 3]; y <- [10, 20]; return (x * y) }) == 180
 --  The Prelude's monads lost their own return to the default.
 
 mnMaybe     = (return 3 >>= \x -> Just (x + 1)) == Just 4
-mnIO        = runIO (return 5 >>= \x -> return (x + 1)) == 6
-mnIOAp      = runIO (pure (+ 1) <*> pure 41) == 42
+--  These two are IO actions, run by the suite as main is (#256).
+mnIO        = fmap (== 6) (return 5 >>= \x -> return (x + 1))
+mnIOAp      = fmap (== 42) (pure (+ 1) <*> pure 41)
