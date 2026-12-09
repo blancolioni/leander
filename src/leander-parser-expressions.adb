@@ -1174,10 +1174,26 @@ package body Leander.Parser.Expressions is
       --  Tok_Vertical_Bar, not as the symbolic identifier At_Operator
       --  requires, so the pattern above never swallows a guard.
       declare
-         RHS : constant Guarded_RHS :=
-                 Parse_Guarded_RHS (Context, Tok_Right_Arrow);
+         RHS  : constant Guarded_RHS :=
+                  Parse_Guarded_RHS (Context, Tok_Right_Arrow);
+         Expr : Leander.Syntax.Expressions.Reference := RHS.Expr;
       begin
-         return (Pat, RHS.Expr, RHS.Fallthrough);
+         --  "where" scopes over the alternative, guards included, and
+         --  sees the variables its pattern binds (Haskell 2010, section
+         --  3.13; #187), as it does for an equation.
+         if Tok = Tok_Where then
+            declare
+               Loc : constant Source.Source_Location :=
+                       Current_Source_Location;
+               Bs  : constant Leander.Syntax.Bindings.Reference :=
+                       Leander.Syntax.Bindings.Empty;
+            begin
+               Scan;
+               Leander.Parser.Bindings.Parse_Binding_Block (Context, Bs);
+               Expr := Leander.Syntax.Expressions.Let (Loc, Bs, Expr);
+            end;
+         end if;
+         return (Pat, Expr, RHS.Fallthrough);
       end;
    end Parse_Case_Alt;
 
