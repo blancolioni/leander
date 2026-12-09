@@ -62,6 +62,14 @@ package Leander.Data_Types is
    --  The field labels of constructor Index, in field order, or none for a
    --  constructor declared positionally (Haskell 2010, section 4.2.1).
 
+   function Constructor_Is_Infix
+     (This  : Instance'Class;
+      Index : Positive)
+      return Boolean;
+   --  Whether constructor Index was declared between its two fields, as
+   --  in "a :+ b" or "a `C` b" (Haskell 2010, section 4.2.1), so that a
+   --  derived Show and Read write and read it infix (section 11.4).
+
    function Label_Position
      (This  : Instance'Class;
       Index : Positive;
@@ -100,6 +108,7 @@ private
          Con_Defn : Leander.Calculus.Tree;
          Labels   : Label_Array;
          --  Null for a constructor without labels.
+         Infix    : Boolean;
       end record;
 
    type Con_Array is array (Positive range <>) of Con_Record;
@@ -154,5 +163,11 @@ private
       return Leander.Names.Name_Array
    is (if This.Cons (Index).Labels = null then []
        else This.Cons (Index).Labels.all);
+
+   function Constructor_Is_Infix
+     (This  : Instance'Class;
+      Index : Positive)
+      return Boolean
+   is (This.Cons (Index).Infix);
 
 end Leander.Data_Types;

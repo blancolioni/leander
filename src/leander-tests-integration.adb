@@ -2042,6 +2042,46 @@ package body Leander.Tests.Integration is
          "raApprox", "K",
          Handle);
       Test_Module
+        ("module: an infix constructor built and matched",
+         Test_Root & "test_71_infix_constructors.hs",
+         "icConstruct", "K",
+         Handle);
+      Test_Module
+        ("module: an infix constructor used prefix",
+         Test_Root & "test_71_infix_constructors.hs",
+         "icPrefix", "K",
+         Handle);
+      Test_Module
+        ("module: an infix constructor's fixity",
+         Test_Root & "test_71_infix_constructors.hs",
+         "icFixity", "K",
+         Handle);
+      Test_Module
+        ("module: a constructor operator declared prefix",
+         Test_Root & "test_71_infix_constructors.hs",
+         "icDeclaredPrefix", "K",
+         Handle);
+      Test_Module
+        ("module: a constructor name declared infix",
+         Test_Root & "test_71_infix_constructors.hs",
+         "icDeclaredInfix", "K",
+         Handle);
+      Test_Module
+        ("module: derived Show of infix constructors",
+         Test_Root & "test_71_infix_constructors.hs",
+         "icShow", "K",
+         Handle);
+      Test_Module
+        ("module: derived Read of infix constructors",
+         Test_Root & "test_71_infix_constructors.hs",
+         "icRead", "K",
+         Handle);
+      Test_Module
+        ("module: derived Ord of an infix constructor",
+         Test_Root & "test_71_infix_constructors.hs",
+         "icOrd", "K",
+         Handle);
+      Test_Module
         ("module: an as-pattern",
          Test_Root & "test_58_as_patterns.hs",
          "asFocused", "2",

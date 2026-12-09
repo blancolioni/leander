@@ -96,4 +96,11 @@ private package Leander.Parser.Expressions is
    --  Every operator fixity declaration registered so far, by any module.
    --  A module's image carries the ones it declared.
 
+   function Priority_Of
+     (Context  : Parse_Context'Class;
+      Operator : String)
+      return Natural;
+   --  The precedence of Operator, as written in the module Context parses:
+   --  9 if no fixity has been declared for it.
+
 end Leander.Parser.Expressions;

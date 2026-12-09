@@ -167,6 +167,16 @@ package body Leander.Parser is
          Leander.Parser.Expressions.Priority_Range (Priority));
    end Add_Fixity;
 
+   -----------------------
+   -- Operator_Priority --
+   -----------------------
+
+   function Operator_Priority
+     (Context  : Parse_Context'Class;
+      Operator : String)
+      return Natural
+   is (Leander.Parser.Expressions.Priority_Of (Context, Operator));
+
    ------------------
    -- All_Fixities --
    ------------------

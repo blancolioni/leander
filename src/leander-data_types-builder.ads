@@ -16,9 +16,12 @@ package Leander.Data_Types.Builder is
      (This   : in out Data_Type_Builder'Class;
       Name   : Leander.Core.Conid;
       Scheme : Leander.Core.Schemes.Reference;
-      Labels : Leander.Names.Name_Array := []);
+      Labels : Leander.Names.Name_Array := [];
+      Infix  : Boolean := False);
    --  Labels names the constructor's fields in order, for a constructor
-   --  declared with field labels; otherwise it is empty.
+   --  declared with field labels; otherwise it is empty.  Infix is set
+   --  for a constructor declared between its two fields, as in
+   --  "a :+ b" or "a `C` b".
 
    procedure Build
      (This   : in out Data_Type_Builder'Class);
@@ -37,6 +40,7 @@ private
          Id     : Core.Conid;
          Scheme : Nullable_Scheme_Reference;
          Labels : Label_Array;
+         Infix  : Boolean;
       end record;
 
    package Con_Record_Vectors is
