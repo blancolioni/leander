@@ -14,10 +14,10 @@ package body Leander.Core.Types is
    Block_Size : constant := 2 ** 20;
    Max_Blocks : constant := 8192;
    --  The permanent region only grows, and every handle that compiles the
-   --  Prelude adds to it, so the self-test run, which creates many,
-   --  needed nearly 4096 blocks before Data.Map joined it (#216).  A block
-   --  is allocated only when it is needed, so the limit costs nothing.
-   --  How much the arena holds at all is #231.
+   --  Prelude adds to it.  Until Apply shared what a substitution leaves
+   --  alone (#231), the Prelude took over 1300 blocks and the self-test
+   --  run nearly 8192; now the Prelude takes about 5.  A block is
+   --  allocated only when it is needed, so the limit costs nothing.
 
    type Storage_Array_Access is
      access System.Storage_Elements.Storage_Array;
@@ -177,6 +177,10 @@ package body Leander.Core.Types is
       Put_Line ("  total allocations   :"
                 & Natural'Image (Perm_Allocs + Scratch_Allocs));
       Put_Line ("  permanent allocs    :" & Natural'Image (Perm_Allocs));
+      Put_Line ("  permanent blocks    :"
+                & Natural'Image (Arena.Perm.Block_Index));
+      Put_Line ("  scratch blocks      :"
+                & Natural'Image (Arena.Scr.Block_Index));
    end Report;
 
    overriding function Contains
@@ -310,9 +314,20 @@ package body Leander.Core.Types is
          when TCon =>
             return This;
          when TApp =>
-            return Application
-              (Reference (This.Left.Apply (Subst)),
-               Reference (This.Right.Apply (Subst)));
+            declare
+               Left  : constant Reference :=
+                         Reference (This.Left.Apply (Subst));
+               Right : constant Reference :=
+                         Reference (This.Right.Apply (Subst));
+            begin
+               --  Types are immutable, so one the substitution leaves
+               --  alone is shared rather than copied (#231).
+               if Left = This.Left and then Right = This.Right then
+                  return This;
+               else
+                  return Application (Left, Right);
+               end if;
+            end;
          when TGen =>
             return This;
       end case;
@@ -457,9 +472,17 @@ package body Leander.Core.Types is
          when TCon =>
             return Reference (This);
          when TApp =>
-            return Application
-              (This.Left.Instantiate (Refs),
-               This.Right.Instantiate (Refs));
+            declare
+               Left  : constant Reference := This.Left.Instantiate (Refs);
+               Right : constant Reference := This.Right.Instantiate (Refs);
+            begin
+               --  As in Apply: a part with no TGen in it is shared.
+               if Left = This.Left and then Right = This.Right then
+                  return Reference (This);
+               else
+                  return Application (Left, Right);
+               end if;
+            end;
          when TGen =>
             return Refs (This.Index);
       end case;

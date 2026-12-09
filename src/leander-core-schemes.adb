@@ -22,13 +22,20 @@ package body Leander.Core.Schemes is
       Subst : Leander.Core.Substitutions.Instance'Class)
       return access constant Instance
    is
-      Result : constant Variable_Reference := Allocator.Allocate
-        (Instance'
-           (Count => This.count,
-            Ks    => This.Ks,
-            QT    => This.QT.Apply (Subst)));
+      use type Leander.Core.Qualified_Types.Reference;
+      QT : constant Leander.Core.Qualified_Types.Reference :=
+             Leander.Core.Qualified_Types.Reference (This.QT.Apply (Subst));
    begin
-      return Result;
+      --  A scheme the substitution leaves alone is shared (#231).
+      if QT = This.QT then
+         return This;
+      end if;
+
+      return Allocator.Allocate
+        (Instance'
+           (Count => This.Count,
+            Ks    => This.Ks,
+            QT    => QT));
    end Apply;
 
    --------------
