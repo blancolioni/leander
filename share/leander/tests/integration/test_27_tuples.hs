@@ -65,3 +65,14 @@ instance (Eq a, Eq b) => TpSame (TpTwo a b) where
 
 tpTwoSame      = tpSame (TpTwo 1 'a') (TpTwo 1 'a')
 tpTwoDifferent = tpSame (TpTwo 1 'a') (TpTwo 1 'b')
+
+--  Bounded, componentwise (section 6.3.7; #181).
+
+tpBoundedPair = (minBound :: (Bool, Ordering)) == (False, LT)
+                && (maxBound :: (Bool, Ordering)) == (True, GT)
+
+tpBoundedNested = (maxBound :: ((Bool, ()), Ordering)) == ((True, ()), GT)
+                  && fst (minBound :: (Int, Char)) == minBound
+
+tpBoundedSeven = (maxBound :: (Bool, Bool, Bool, Bool, Bool, Bool, Bool))
+                   == (True, True, True, True, True, True, True)

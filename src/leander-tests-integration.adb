@@ -2870,6 +2870,21 @@ package body Leander.Tests.Integration is
          Test_Root & "test_27_tuples.hs",
          "tpTwoDifferent", "K I",
          Handle);
+      Test_Module
+        ("module: Bounded pairs",
+         Test_Root & "test_27_tuples.hs",
+         "tpBoundedPair", "K",
+         Handle);
+      Test_Module
+        ("module: Bounded nested tuples",
+         Test_Root & "test_27_tuples.hs",
+         "tpBoundedNested", "K",
+         Handle);
+      Test_Module
+        ("module: a Bounded 7-tuple",
+         Test_Root & "test_27_tuples.hs",
+         "tpBoundedSeven", "K",
+         Handle);
 
       Test_Module
         ("module: instance omits a defaulted method (equal)",
