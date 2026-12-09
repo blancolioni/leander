@@ -23,6 +23,20 @@ package body Leander.Primitives is
    pragma Compile_Time_Error
      (Integer'Size /= 32, "bitwise primitives assume a 32-bit Integer");
 
+   function Wrap (X : Long_Long_Integer) return Integer;
+   --  X as an Int: wrapped to Min_Integer .. Max_Integer, as two's
+   --  complement arithmetic of the payload's width does.  Add, Sub, Mul
+   --  and Divide compute in Long_Long_Integer and wrap the result, so they
+   --  wrap rather than raise in both representations, where an Int is
+   --  only as wide as Integer, or a product overflows it (#258).
+
+   function Wrap (X : Long_Long_Integer) return Integer is
+      Low  : constant Long_Long_Integer := Min_Integer;
+      Size : constant Long_Long_Integer := Max_Integer - Min_Integer + 1;
+   begin
+      return Integer ((X - Low) mod Size + Low);
+   end Wrap;
+
    function To_Word is
      new Ada.Unchecked_Conversion (Integer, Interfaces.Unsigned_32);
    function To_Int is
@@ -150,10 +164,14 @@ package body Leander.Primitives is
       Y : constant Integer := To_Integer (Arguments (2));
       Z : constant Integer :=
             (case This.Fn is
-                when Add => X + Y,
-                when Sub => X - Y,
-                when Mul => X * Y,
-                when Divide => X / Y,
+                when Add =>
+                  Wrap (Long_Long_Integer (X) + Long_Long_Integer (Y)),
+                when Sub =>
+                  Wrap (Long_Long_Integer (X) - Long_Long_Integer (Y)),
+                when Mul =>
+                  Wrap (Long_Long_Integer (X) * Long_Long_Integer (Y)),
+                when Divide =>
+                  Wrap (Long_Long_Integer (X) / Long_Long_Integer (Y)),
                 when Modulus => X mod Y,
                 when Leq => (if X <= Y then 1 else 0),
                 when Bit_And => To_Int (To_Word (X) and To_Word (Y)),
