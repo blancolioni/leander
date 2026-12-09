@@ -789,9 +789,11 @@ either f g (Right y) =  g y
 -- Floating and RealFloat: there is no floating point yet.  Integer is an
 -- Int until #86, and Rational is a Ratio Int.
 
+infixl 7 :%
+
 -- A ratio in lowest terms, with a positive denominator.  Data.Ratio
 -- makes one with (%), and takes it apart with numerator and denominator.
-data Ratio a = MkRatio a a
+data Ratio a = a :% a
 
 type Rational = Ratio Int
 
@@ -863,7 +865,7 @@ instance Num Int where
     fromInteger = #primIntegerToInt
 
 instance Real Int where
-    toRational x = MkRatio x 1
+    toRational x = x :% 1
 
 -- The #div primitive truncates towards zero, which makes it quot; #mod
 -- takes the divisor's sign, which makes it mod.  div rounds down, so it
@@ -914,41 +916,41 @@ ratioReduce x y =
     if y == 0 then error "Ratio has zero denominator"
     else let d = gcd x y
              s = signum y
-         in MkRatio (quot x d * s) (quot y d * s)
+         in (quot x d * s) :% (quot y d * s)
 
 instance (Eq a) => Eq (Ratio a) where
-    MkRatio x y == MkRatio x' y' = x == x' && y == y'
+    (x :% y) == (x' :% y') = x == x' && y == y'
 
 instance (Integral a) => Ord (Ratio a) where
-    MkRatio x y <= MkRatio x' y' = x * y' <= x' * y
-    compare (MkRatio x y) (MkRatio x' y') = compare (x * y') (x' * y)
+    (x :% y) <= (x' :% y') = x * y' <= x' * y
+    compare (x :% y) (x' :% y') = compare (x * y') (x' * y)
 
 instance (Show a) => Show (Ratio a) where
-    showsPrec p (MkRatio x y) =
+    showsPrec p (x :% y) =
         showParen (p > 7)
           (showsPrec 8 x . showString " % " . showsPrec 8 y)
 
 instance (Integral a) => Num (Ratio a) where
-    MkRatio x y + MkRatio x' y' = ratioReduce (x * y' + x' * y) (y * y')
-    MkRatio x y - MkRatio x' y' = ratioReduce (x * y' - x' * y) (y * y')
-    MkRatio x y * MkRatio x' y' = ratioReduce (x * x') (y * y')
-    negate (MkRatio x y) = MkRatio (negate x) y
-    abs (MkRatio x y) = MkRatio (abs x) y
-    signum (MkRatio x _) = MkRatio (signum x) 1
-    fromInteger n = MkRatio (fromInteger n) 1
+    (x :% y) + (x' :% y') = ratioReduce (x * y' + x' * y) (y * y')
+    (x :% y) - (x' :% y') = ratioReduce (x * y' - x' * y) (y * y')
+    (x :% y) * (x' :% y') = ratioReduce (x * x') (y * y')
+    negate (x :% y) = negate x :% y
+    abs (x :% y) = abs x :% y
+    signum (x :% _) = signum x :% 1
+    fromInteger n = fromInteger n :% 1
 
 instance (Integral a) => Real (Ratio a) where
-    toRational (MkRatio x y) = MkRatio (fromIntegral x) (fromIntegral y)
+    toRational (x :% y) = fromIntegral x :% fromIntegral y
 
 instance (Integral a) => Fractional (Ratio a) where
-    MkRatio x y / MkRatio x' y' = ratioReduce (x * y') (y * x')
-    recip (MkRatio x y) = ratioReduce y x
-    fromRational (MkRatio x y) = ratioReduce (fromIntegral x) (fromIntegral y)
+    (x :% y) / (x' :% y') = ratioReduce (x * y') (y * x')
+    recip (x :% y) = ratioReduce y x
+    fromRational (x :% y) = ratioReduce (fromIntegral x) (fromIntegral y)
 
 instance (Integral a) => RealFrac (Ratio a) where
-    properFraction (MkRatio x y) =
+    properFraction (x :% y) =
         let qr = quotRem x y
-        in (fromIntegral (fst qr), MkRatio (snd qr) y)
+        in (fromIntegral (fst qr), snd qr :% y)
 
 --  An IO action takes the world token and either succeeds, with its
 --  result, or fails with an IOError.  Either way it hands on the world

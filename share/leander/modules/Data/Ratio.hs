@@ -10,13 +10,13 @@ infixl 7 %
 
 --  x % y in lowest terms, with a positive denominator.
 (%) :: Integral a => a -> a -> Ratio a
-x % y = MkRatio x 1 / MkRatio y 1
+x % y = (x :% 1) / (y :% 1)
 
 numerator :: Integral a => Ratio a -> a
-numerator (MkRatio x _) = x
+numerator (x :% _) = x
 
 denominator :: Integral a => Ratio a -> a
-denominator (MkRatio _ y) = y
+denominator (_ :% y) = y
 
 --  The simplest rational within eps of x: the one with the smallest
 --  denominator, as in the report.
@@ -36,9 +36,9 @@ simplest x y
 
 simplest' :: Int -> Int -> Int -> Int -> Rational
 simplest' n d n' d'
-  | r == 0    = MkRatio q 1
-  | q /= q'   = MkRatio (q + 1) 1
-  | otherwise = MkRatio (q * n'' + d'') n''
+  | r == 0    = q :% 1
+  | q /= q'   = (q + 1) :% 1
+  | otherwise = (q * n'' + d'') :% n''
   where q   = quot n d
         r   = rem n d
         q'  = quot n' d'
