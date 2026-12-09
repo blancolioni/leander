@@ -49,6 +49,21 @@ package body Leander.Tests.Evaluation is
       Test ("runIO (putChar 'A')", "()", "I", Handle);
       Test ("runIO (putStr ""Hello, world!\n"")", "()", "I", Handle);
 
+      --  Expression signatures (#196).
+      Test ("1 :: Int", "Int", "1", Handle);
+      Test ("(1 :: Num a => a) + 2", "Num a => a", "3", Handle);
+      Test ("read ""42"" :: Int", "Int", "42", Handle);
+      Test ("(read ""7"" :: Int) + 1", "Int", "8", Handle);
+      Test ("head ([3] :: [Int])", "Int", "3", Handle);
+      Test ("length ([] :: [Int])", "Int", "0", Handle);
+      Test ("fst (1 :: Int, True :: Bool)", "Int", "1", Handle);
+      Test ("head [1 :: Int, 2]", "Int", "1", Handle);
+      Test ("(\x -> x :: Int) 3", "Int", "3", Handle);
+      Test ("if True then 1 :: Int else 2", "Int", "1", Handle);
+      Test ("let { f = id :: a -> a } in f True", "Bool", "K", Handle);
+      Test ("(map :: (a -> b) -> [a] -> [b]) (+ 1) [1] == [2]",
+            "Bool", "K", Handle);
+
       Handle.Report;
       Handle.Close;
    end Run_Tests;

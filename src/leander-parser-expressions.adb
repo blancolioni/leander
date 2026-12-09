@@ -12,10 +12,12 @@ with Leander.Parser.Lexical;           use Leander.Parser.Lexical;
 
 with Leander.Parser.Bindings;
 with Leander.Parser.Sequences;
+with Leander.Parser.Types;
 with Leander.Scopes;
 with Leander.Source;
 with Leander.Syntax.Bindings;
 with Leander.Syntax.Expressions;
+with Leander.Syntax.Qualified_Types;
 
 package body Leander.Parser.Expressions is
 
@@ -93,6 +95,15 @@ package body Leander.Parser.Expressions is
       return Leander.Syntax.Expressions.Reference;
    --  An atomic expression without any record construction or update
    --  following it.
+
+   function With_Signature
+     (Context : Parse_Context'Class;
+      Expr    : Leander.Syntax.Expressions.Reference)
+      return Leander.Syntax.Expressions.Reference;
+   --  Expr, or Expr with the signature that follows it: "e :: t" (Haskell
+   --  2010, section 3.16; #196), which is "let { v :: t; v = e } in v"
+   --  for a fresh v, so that the signature is checked as a declared
+   --  binding's is.
 
    function Parse_Left_Expression
      (Context : Parse_Context'Class)
@@ -972,15 +983,21 @@ package body Leander.Parser.Expressions is
                   return Application
                     (Loc, Operator_Expression (Loc, Name), First);
                end;
-            elsif Tok = Tok_Right_Paren then
-               Scan;
-               return First;
-            elsif Tok = Tok_Comma then
-               return Parse_Rest_Of_Tuple (First);
-            else
-               Error ("expected ')'");
-               return First;
             end if;
+
+            declare
+               Item : constant Reference := With_Signature (Context, First);
+            begin
+               if Tok = Tok_Right_Paren then
+                  Scan;
+                  return Item;
+               elsif Tok = Tok_Comma then
+                  return Parse_Rest_Of_Tuple (Item);
+               else
+                  Error ("expected ')'");
+                  return Item;
+               end if;
+            end;
          end;
       elsif Tok = Tok_Left_Bracket then
          Scan;
@@ -1174,7 +1191,8 @@ package body Leander.Parser.Expressions is
    is
       Section : Ada.Strings.Unbounded.Unbounded_String;
    begin
-      return Parse_Infix_Expression (Context, False, Section);
+      return With_Signature
+        (Context, Parse_Infix_Expression (Context, False, Section));
    end Parse_Expression;
 
    ----------------------------
@@ -1817,5 +1835,40 @@ package body Leander.Parser.Expressions is
          end;
       end if;
    end Parse_Statement;
+
+   --------------------
+   -- With_Signature --
+   --------------------
+
+   function With_Signature
+     (Context : Parse_Context'Class;
+      Expr    : Leander.Syntax.Expressions.Reference)
+      return Leander.Syntax.Expressions.Reference
+   is
+   begin
+      if Tok /= Tok_Colon_Colon then
+         return Expr;
+      end if;
+
+      declare
+         Loc : constant Source.Source_Location := Current_Source_Location;
+      begin
+         Scan;
+         declare
+            Signature : constant Syntax.Qualified_Types.Reference :=
+                          Leander.Parser.Types.Parse_Qualified_Type_Expression
+                            (Context);
+            Name      : constant String :=
+                          Leander.Names.To_String (Leander.Names.New_Name);
+            Bindings  : constant Syntax.Bindings.Reference :=
+                          Syntax.Bindings.Empty;
+         begin
+            Bindings.Add_Type (Loc, Name, Signature);
+            Bindings.Add_Binding (Loc, Name, [], Expr);
+            return Syntax.Expressions.Let
+              (Loc, Bindings, Syntax.Expressions.Variable (Loc, Name));
+         end;
+      end;
+   end With_Signature;
 
 end Leander.Parser.Expressions;

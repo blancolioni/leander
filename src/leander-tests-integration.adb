@@ -829,6 +829,11 @@ package body Leander.Tests.Integration is
       Test_Rejected ("case 3 of { (\y -> y) -> 1 }", Handle);
       Test_Rejected ("do { (g x) <- Just 3; return x }", Handle);
       Test_Rejected ("let { f = } in 3", Handle);
+      --  An expression signature is checked as a declared binding's is
+      --  (#196).
+      Test_Rejected ("1 :: Bool", Handle);
+      Test_Rejected ("(\x -> x) :: a -> b", Handle);
+      Test_Rejected ("(\x -> x + 1) :: a -> a", Handle);
       Leander.Clear_Errors;
 
       --  Prelude's last returned [x] from one branch and an element from
@@ -1888,6 +1893,14 @@ package body Leander.Tests.Integration is
          Test_Root & "test_65_instance_context.hs",
          "icFunction", "K",
          Handle);
+      Test_Module
+        ("module: expression signatures",
+         Test_Root & "test_66_expression_signatures.hs",
+         "esAll", "K",
+         Handle);
+      Test_Module_Reports
+        ("module: an expression signature too general for its body",
+         Test_Root & "test_66_expression_signature_general.hs");
       Test_Module
         ("module: an as-pattern",
          Test_Root & "test_58_as_patterns.hs",

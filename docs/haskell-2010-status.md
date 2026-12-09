@@ -92,7 +92,7 @@ Last checked against `f17c29c` (2026-10-09), by running each form through
 | Let-polymorphism / generalization | ✅ | |
 | Binding-group dependency analysis | 🟡 | Inference consumes pre-grouped SCCs from an upstream builder. |
 | Type signatures (top-level) | 🟡 | A type constructor a signature names must be in scope, though it may be declared later (#142). Used to seed inference, and a plain mismatch (`f :: Int -> Bool; f x = x`) is rejected. But the **inferred-vs-declared generality check is discarded**: `f :: a -> a; f x = x + 1` loads, and so does the Prelude's own `last`, whose body returns `[x]` against `[a] -> a`. |
-| Expression annotations `e :: T` | ❌ | No `ESig` form: `(1 :: Int)` fails with "expected ')'". |
+| Expression annotations `e :: T` | ✅ | Wherever an expression may be, below every operator, with or without a context (section 3.16; #196). `e :: t` is `let { v :: t; v = e } in v`, so the signature is checked as a declared binding's is: one more general than `e`, or with too weak a context, is reported. |
 | Polymorphic recursion | 🟡 | Only for signature-annotated bindings. |
 | Monomorphism restriction | ❌ | Implicit bindings always generalized. |
 | Type defaulting (numeric) | 🟡 | The Report's rules (section 4.3.4), with `Int` as the only default type until there are others (#86, #85). No `default` declaration yet. |
@@ -208,7 +208,7 @@ These are wrong answers or crashes in forms that are otherwise supported.
 
 4. ~~**Nested pattern compilation.**~~ Landed: nested patterns are matched against fresh variables, one step at a time (#109).
 5. ~~**Type synonyms (`type`)** and **`newtype`.**~~ Both landed, and synonyms are scoped to their modules (#164).
-6. **Expression type annotations `e :: T`.** Needed to disambiguate and to write idiomatic code; small AST + inference addition.
+6. ~~**Expression type annotations `e :: T`.**~~ Landed in #196.
 
 ### Tier 3 — correctness cliffs (bigger, sequence together)
 

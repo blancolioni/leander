@@ -10,6 +10,7 @@ with Leander.Core.Substitutions;
 with Leander.Core.Type_Env;
 with Leander.Core.Types.Unification;
 with Leander.Core.Tyvars;
+with Leander.Names;
 
 package body Leander.Core.Binding_Groups.Inference is
 
@@ -30,6 +31,15 @@ package body Leander.Core.Binding_Groups.Inference is
       procedure Infer_Alts
         (Alts : Leander.Core.Alts.Reference_Array;
          T    : Leander.Core.Types.Reference);
+
+      function Signature_Image
+        (Explicit : Leander.Core.Bindings.Reference)
+         return String
+      is (if Leander.Names.Is_Generated (To_String (Explicit.Name))
+          then Explicit.Scheme.Show
+          else To_String (Explicit.Name) & " :: " & Explicit.Scheme.Show);
+      --  "f :: t", or just t for the binding an expression signature
+      --  "e :: t" makes, whose name the source never wrote (#196).
 
       ----------------
       -- Infer_Alts --
@@ -126,8 +136,7 @@ package body Leander.Core.Binding_Groups.Inference is
             Gs : constant Core.Tyvars.Tyvar_Array :=
                    T1.Get_Tyvars / Fs;
             Signature : constant String :=
-                          To_String (Explicit.Name)
-                          & " :: " & Explicit.Scheme.Show;
+                          Signature_Image (Explicit);
 
             function Too_General return Boolean;
             --  True when the body fixes one of the signature's type
@@ -236,9 +245,7 @@ package body Leander.Core.Binding_Groups.Inference is
             if Context.OK then
                Context.Error
                  (Explicit.Alts (Explicit.Alts'First).Expression.all,
-                  "inference failed: "
-                  & To_String (Explicit.Name)
-                  & " :: " & Explicit.Scheme.Show);
+                  "inference failed: " & Signature_Image (Explicit));
             end if;
       end Infer_Explicit_Binding;
 

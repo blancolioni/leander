@@ -4,6 +4,7 @@ with Ada.Strings.Fixed;
 with Leander.Core.Alts;
 with Leander.Core.Type_Classes;
 with Leander.Core.Types.Unification;
+with Leander.Names;
 
 package body Leander.Core.Inference.Defaulting is
 
@@ -275,9 +276,13 @@ package body Leander.Core.Inference.Defaulting is
                Alts : constant Leander.Core.Alts.Reference_Array :=
                         Binding.Alts;
             begin
+               --  The binding an expression signature makes has a name
+               --  the source never wrote (#196).
                Alts (Alts'First).Expression.Error
-                 ("no instance for " & Constraint_Image & ", needed by "
-                  & To_String (Binding.Name));
+                 ("no instance for " & Constraint_Image
+                  & (if Leander.Names.Is_Generated (To_String (Binding.Name))
+                     then ""
+                     else ", needed by " & To_String (Binding.Name)));
             end;
          end if;
          Context.Reject;
