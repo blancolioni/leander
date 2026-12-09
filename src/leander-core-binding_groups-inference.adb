@@ -43,6 +43,13 @@ package body Leander.Core.Binding_Groups.Inference is
          for Alt of Alts loop
             Leander.Core.Alts.Inference.Infer (Context, Alt);
          end loop;
+
+         --  An alternative that failed has no type, and the failure has
+         --  been reported where it was found (#240).
+         if not Context.OK then
+            return;
+         end if;
+
          for Alt of Alts loop
             Leander.Core.Types.Unification.Unify
               (Context, T, Context.Binding (Alt));
@@ -265,6 +272,14 @@ package body Leander.Core.Binding_Groups.Inference is
          for I in Bs'Range loop
             Base (I) := Context.Predicate_Count;
             Infer_Alts (Bs (I).Alts, Ts (I));
+
+            --  A failed binding has no type to generalise: the group
+            --  keeps the fresh type variables it was given above, so a
+            --  later use of one of its names is still in scope, and is
+            --  not reported as unbound as well (#240).
+            if not Context.OK then
+               return;
+            end if;
             declare
                S1 : constant Core.Substitutions.Instance'Class :=
                       Core.Types.Unification.Most_General_Unifier
