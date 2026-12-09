@@ -95,7 +95,7 @@ Last checked against `f17c29c` (2026-10-09), by running each form through
 | Expression annotations `e :: T` | ✅ | Wherever an expression may be, below every operator, with or without a context (section 3.16; #196). `e :: t` is `let { v :: t; v = e } in v`, so the signature is checked as a declared binding's is: one more general than `e`, or with too weak a context, is reported. |
 | Polymorphic recursion | 🟡 | Only for signature-annotated bindings. |
 | Monomorphism restriction | ❌ | Implicit bindings always generalized. |
-| Type defaulting (numeric) | 🟡 | The Report's rules (section 4.3.4), with `Int` as the only default type until there are others (#86, #85). No `default` declaration yet. |
+| Type defaulting (numeric) | 🟡 | The Report's rules (section 4.3.4), trying `Int` then `Rational`, in place of `(Integer, Double)` until there are such types (#86, #85). No `default` declaration yet. |
 | Ambiguity detection | 🟡 | A constraint nothing can satisfy is reported against the binding that needs it, whether or not type variables are left: `Show (a -> b)` from `show map`, `Num Bool` from `1 + True` (#76). An ambiguous type variable whose constraints could be satisfied but are not defaulted (`Ord a` alone, as in `compare (Right 2) (Right 1)`) is still not reported, and fails at link time (#158). |
 | Higher-rank types | ❌ | (Correctly — not H2010.) |
 
@@ -103,8 +103,8 @@ Last checked against `f17c29c` (2026-10-09), by running each form through
 
 | Feature | Status | Note |
 |---|---|---|
-| `class` decls, method sigs | ✅ | |
-| Default methods | ✅ | |
+| `class` decls, method sigs | ✅ | A method may have a context of its own, `floor :: Integral b => a -> b` (#247). |
+| Default methods | ✅ | A default may use a superclass of the method's own context, as `floor`'s uses `Ord` from `Integral` (#192). |
 | Superclasses | ✅ | Transitive closure. |
 | `instance` decls | ✅ | |
 | Instance contexts `instance C a => C [a]` | ✅ | With or without parentheses around a single predicate (#215). An instance head may be a function type, `instance C b => C (a -> b)`. |
@@ -133,7 +133,7 @@ Last checked against `f17c29c` (2026-10-09), by running each form through
 | `import` declarations | ✅ | Resolved by name: `Data.List` is `Data/List.hs` under the importing file's directory, then each `-i` directory, then the installed module directory. Cycles are reported. |
 | Qualified / `hiding` / `as` / import lists | 🟡 | All enforced, including `T(..)` and `C(..)` expansion. A type named alone imports no constructor of its name; `hiding` it hides both (#144). Qualified operators work infix (`a M.+ b`, ``a `M.div` b``) as well as in a section (`(M.+)`), with their own fixities (#165). A fixity belongs to its operator and comes only with it, so `hiding` an operator leaves its fixity out too, and a synonym is imported like any type name (#164). |
 | Multiple modules / separate compilation | 🟡 | Several modules load and link together, and each one's values are bound under their canonical names, so two modules may declare the same name and a module may declare a Prelude name (#166). Same-named types and instances still collide (#219), and an ambiguous bare name is not reported (#218). `--precompile` writes a `.skix` for any module, and a module is built from its image while the image matches its source and its imports. An image imports what it uses of other modules by name rather than copying it (#167). |
-| Library modules | 🟡 | Installed beside the Prelude: `Data.Maybe`, `Data.List`, `Data.Char` (ASCII) and `Control.Monad`, each a part of its report module (#213), the most used part of `Data.Map` (#216), and `Data.Monoid` (#215), with `(<>)` as `mappend` and the `Endo`, `All`, `Any`, `Sum`, `Product`, `First` and `Last` newtypes. No `Data.Bits` yet. |
+| Library modules | 🟡 | Installed beside the Prelude: `Data.Maybe`, `Data.List`, `Data.Char` (ASCII) and `Control.Monad`, each a part of its report module (#213), the most used part of `Data.Map` (#216), `Data.Monoid` (#215), with `(<>)` as `mappend` and the `Endo`, `All`, `Any`, `Sum`, `Product`, `First` and `Last` newtypes, and `Data.Ratio` (#192). No `Data.Bits` yet. |
 | Auto-imported Prelude | 🟡 | A synthesised `import Prelude`, so it carries an export list like any module. An explicit `import Prelude ...` replaces it (#163). A local declaration shadows an imported name. Code the compiler generates (`do`, comprehensions, `deriving`, `runIO main`) means the Prelude's names whatever is in scope (#222). |
 
 ## IO
@@ -154,16 +154,18 @@ Last checked against `f17c29c` (2026-10-09), by running each form through
 
 | Feature | Status | Note |
 |---|---|---|
-| `Num` | 🟡 | Only instance is `Int`. `fromInteger` works, an `Integer` being an `Int` until #86. |
-| `Real`, `Integral`, `Fractional`, `Floating`, `RealFrac`, `RealFloat` | ❌ | Entire hierarchy below `Num` missing. |
+| `Num` | ✅ | Instances for `Int` and `Ratio a`. `fromInteger` works, an `Integer` being an `Int` until #86. |
+| `Real`, `Integral`, `Fractional`, `RealFrac` | ✅ | As in the Report (#192). `Int` is `Real` and `Integral`; `Ratio a` is `Real`, `Fractional` and `RealFrac`. `toInteger` gives an `Integer`, which has no instances until #86, so it is only good for `fromInteger`; `toRational` gives a `Ratio Int`. |
+| `Floating`, `RealFloat` | ❌ | No floating point yet (#85). |
 | `Int` | ✅ | Machine integer; `minBound` is `-536870912`. |
 | `Integer` (bignum) | ❌ | Not arbitrary precision. It appears only in `fromInteger`'s signature. |
 | `Float` / `Double` | ❌ | The type constructors exist and float literals are typed `Double`, but the value **rounds to an integer** and there are no instances, so no float arithmetic. |
-| `Rational` / `Word` | ❌ | Absent. |
-| Overloaded numeric literals + defaulting | 🟡 | Integer literals are overloaded and default to `Int` (#82). Floating literals still wait for #85. |
-| `div`/`mod`/`quot`/`rem`/`divMod`/`quotRem` | ✅ | On `Int`, not class methods until there is an `Integral` class (#87). `div` and `mod` round down, `quot` and `rem` towards zero (#79). |
-| `quot`/`rem`/`divMod`/`quotRem`, `^`/`^^`/`**` | ❌ | Fixities declared, functions never defined. |
-| `even`/`odd`/`gcd`/`lcm`/`(^)`/`fromIntegral` | ✅ | On `Int` (#79); `(^)` raises any `Num` to an `Int` power, and `fromIntegral` turns an `Int` into any `Num`. |
+| `Rational`, `Data.Ratio` | 🟡 | `Rational` is `Ratio Int` until #86, so a numerator or denominator past `Int`'s range overflows. Comparing two ratios multiplies each numerator by the other's denominator, so it overflows sooner (#192). `Data.Ratio` has `(%)`, `numerator`, `denominator` and `approxRational`. A ratio shows as `3 % 4`. No `Enum` instance. |
+| `Word` | ❌ | Absent. |
+| Overloaded numeric literals + defaulting | 🟡 | Integer literals are overloaded and default to `Int` (#82), and a `Fractional` type to `Rational` (#192), so `1/2` is a `Rational`. Floating literals still wait for #85. |
+| `div`/`mod`/`quot`/`rem`/`divMod`/`quotRem` | ✅ | `Integral` methods (#192). On `Int`, `div` and `mod` round down, `quot` and `rem` towards zero (#79). |
+| `even`/`odd`/`gcd`/`lcm`/`(^)`/`(^^)`/`fromIntegral`/`realToFrac` | ✅ | Over `Integral`, `Fractional` and `Real` as in the Report (#192). |
+| `**` | ❌ | Fixity declared; needs `Floating`. |
 
 ## Prelude coverage
 
@@ -212,7 +214,7 @@ These are wrong answers or crashes in forms that are otherwise supported.
 
 ### Tier 3 — correctness cliffs (bigger, sequence together)
 
-7. **Real numeric literals: `Float`/`Double`.** Integer literals are overloaded and defaulted (#82), but floats still silently truncate to `Int`. Insert `fromRational` at floating literal sites, add numeric-tower classes (`Fractional`, `Integral`, …), and add machine float support — this ties directly to **ADR 0001** (object representation / NaN-boxing). Extend **type defaulting** to the Report's `(Integer, Double)` add the `default` declaration, and reject an ambiguous type that defaulting cannot resolve (**ambiguity detection** is still absent).
+7. **Real numeric literals: `Float`/`Double`.** Integer literals are overloaded and defaulted (#82), but floats still silently truncate to `Int`. Insert `fromRational` at floating literal sites (`Fractional`, `Integral`, `Real`, `RealFrac` and `Rational` landed in #192), add `Floating` and `RealFloat`, and add machine float support — this ties directly to **ADR 0001** (object representation / NaN-boxing). Extend **type defaulting** to the Report's `(Integer, Double)` add the `default` declaration, and reject an ambiguous type that defaulting cannot resolve (**ambiguity detection** is still absent).
 8. **Enforce signature generality** (stop discarding the inferred-vs-declared check).
 
 ### Tier 4 — breadth when needed

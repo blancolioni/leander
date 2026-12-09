@@ -1997,6 +1997,51 @@ package body Leander.Tests.Integration is
          "cmHolder", "K",
          Handle);
       Test_Module
+        ("module: a default using a superclass of its own context",
+         Test_Root & "test_69_constrained_methods.hs",
+         "cmDefaultSuper", "K",
+         Handle);
+      Test_Module
+        ("module: a ratio is in lowest terms",
+         Test_Root & "test_70_ratio.hs",
+         "raLowest", "K",
+         Handle);
+      Test_Module
+        ("module: Rational arithmetic",
+         Test_Root & "test_70_ratio.hs",
+         "raArithmetic", "K",
+         Handle);
+      Test_Module
+        ("module: Rational comparison",
+         Test_Root & "test_70_ratio.hs",
+         "raOrd", "K",
+         Handle);
+      Test_Module
+        ("module: floor, ceiling, truncate and round",
+         Test_Root & "test_70_ratio.hs",
+         "raRounding", "K",
+         Handle);
+      Test_Module
+        ("module: a ratio shown",
+         Test_Root & "test_70_ratio.hs",
+         "raShow", "K",
+         Handle);
+      Test_Module
+        ("module: Integral, Real and Fractional functions",
+         Test_Root & "test_70_ratio.hs",
+         "raFunctions", "K",
+         Handle);
+      Test_Module
+        ("module: a Fractional type defaults to Rational",
+         Test_Root & "test_70_ratio.hs",
+         "raDefault", "K",
+         Handle);
+      Test_Module
+        ("module: approxRational",
+         Test_Root & "test_70_ratio.hs",
+         "raApprox", "K",
+         Handle);
+      Test_Module
         ("module: an as-pattern",
          Test_Root & "test_58_as_patterns.hs",
          "asFocused", "2",

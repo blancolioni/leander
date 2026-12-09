@@ -2,21 +2,24 @@ module Prelude
   ( Bool(..), Either(..), IO(..), IOError, Maybe(..), Ordering(..),
     String, ShowS, ReadS, FilePath,
     Applicative(..), Bounded(..), Enum(..), Eq(..), Functor(..),
-    Monad(..), Num(..), Ord(..), Read(..), Show(..), all, and, any,
+    Monad(..), Num(..), Ord(..), Read(..), Show(..),
+    Real(..), Integral(..), Fractional(..), RealFrac(..),
+    Ratio(..), Rational, all, and, any,
     appendFile, asTypeOf, break, catch, concat, concatMap, const, curry,
-    cycle, div, divMod, drop, dropWhile, either, elem, error, even,
+    cycle, drop, dropWhile, either, elem, error, even,
     filter, flip, foldl, foldl', foldl1, foldr, foldr1, fromIntegral,
     fst, gcd, getChar, getContents, getLine, head, id, init, interact,
     ioError, iterate, last, lcm, length, lex, lines, lookup, map, mapM,
-    mapM_, maximum, maybe, minimum, mod, not, notElem, null, odd, or,
-    otherwise, print, product, putChar, putStr, putStrLn, quot, quotRem,
-    read, readFile, readIO, readLn, readParen, reads, rem, repeat,
+    mapM_, maximum, maybe, minimum, not, notElem, null, odd, or,
+    otherwise, print, product, putChar, putStr, putStrLn,
+    read, readFile, readIO, readLn, readParen, reads, realToFrac,
+    repeat,
     replicate, reverse, runIO, scanl, scanl1, scanr, scanr1, seq,
     sequence, sequence_, showChar, showParen, showString, shows, snd,
     span, splitAt, subtract, sum, tail, take, takeWhile, uncurry,
     unlines, until, unwords, unzip, unzip3, userError, words, writeFile,
     zip, zip3, zipWith, zipWith3, (!!), ($), ($!), (&&), (++), (.),
-    (||), (^), (=<<), (<$>), (<$), (*>), (<*)
+    (||), (^), (^^), (=<<), (<$>), (<$), (*>), (<*)
   ) where
 
 type String = [Char]
@@ -782,6 +785,64 @@ either               :: (a -> c) -> (b -> c) -> Either a b -> c
 either f g (Left x)  =  f x  
 either f g (Right y) =  g y
 
+-- The rest of the numeric classes of the Report (section 6.4), without
+-- Floating and RealFloat: there is no floating point yet.  Integer is an
+-- Int until #86, and Rational is a Ratio Int.
+
+-- A ratio in lowest terms, with a positive denominator.  Data.Ratio
+-- makes one with (%), and takes it apart with numerator and denominator.
+data Ratio a = MkRatio a a
+
+type Rational = Ratio Int
+
+class (Num a, Ord a) => Real a where
+    toRational :: a -> Rational
+
+class (Real a, Enum a) => Integral a where
+    quot, rem, div, mod :: a -> a -> a
+    quotRem, divMod     :: a -> a -> (a, a)
+    toInteger           :: a -> Integer
+
+        -- Minimal complete definition: quotRem, toInteger
+    quot n d    = fst (quotRem n d)
+    rem n d     = snd (quotRem n d)
+    div n d     = fst (divMod n d)
+    mod n d     = snd (divMod n d)
+    divMod n d  = let qr = quotRem n d
+                      q  = fst qr
+                      r  = snd qr
+                  in if signum r == negate (signum d) then (q - 1, r + d)
+                     else qr
+
+class Num a => Fractional a where
+    (/)          :: a -> a -> a
+    recip        :: a -> a
+    fromRational :: Rational -> a
+
+        -- Minimal complete definition: fromRational and (recip or (/))
+    recip x = 1 / x
+    x / y   = x * recip y
+
+class (Real a, Fractional a) => RealFrac a where
+    properFraction                :: Integral b => a -> (b, a)
+    truncate, round               :: Integral b => a -> b
+    ceiling, floor                :: Integral b => a -> b
+
+        -- Minimal complete definition: properFraction
+    truncate x = fst (properFraction x)
+    round x    = let nr = properFraction x
+                     n  = fst nr
+                     r  = snd nr
+                     m  = if r < 0 then n - 1 else n + 1
+                     s  = signum (abs r - 1 / 2)
+                 in if s < 0 then n
+                    else if s == 0 then (if even n then n else m)
+                    else m
+    ceiling x  = let nr = properFraction x
+                 in if snd nr > 0 then fst nr + 1 else fst nr
+    floor x    = let nr = properFraction x
+                 in if snd nr < 0 then fst nr - 1 else fst nr
+
 -- Standard numeric types.  The data declarations for these types cannot  
 -- be expressed directly in Haskell since the constructor lists would be  
 -- far too large. 
@@ -801,36 +862,34 @@ instance Num Int where
     signum x = if x < 0 then 0 - 1 else if x == 0 then 0 else 1
     fromInteger = #primIntegerToInt
 
--- Integral operations, on Int until there is an Integral class (#87).
+instance Real Int where
+    toRational x = MkRatio x 1
+
 -- The #div primitive truncates towards zero, which makes it quot; #mod
 -- takes the divisor's sign, which makes it mod.  div rounds down, so it
 -- is what is left once mod is taken away, divided exactly.
-quot, rem, div, mod :: Int -> Int -> Int
-quot = #primIntDiv
-rem x y = x - y * quot x y
-mod = #primIntMod
-div x y = quot (x - mod x y) y
+instance Integral Int where
+    quot = #primIntDiv
+    rem x y = x - y * #primIntDiv x y
+    mod = #primIntMod
+    div x y = #primIntDiv (x - #primIntMod x y) y
+    quotRem x y = (quot x y, rem x y)
+    divMod x y = (div x y, mod x y)
+    toInteger = #primIntToInteger
 
-quotRem, divMod :: Int -> Int -> (Int, Int)
-quotRem x y = (quot x y, rem x y)
-divMod x y = (div x y, mod x y)
-
-even, odd :: Int -> Bool
+even, odd :: Integral a => a -> Bool
 even n = rem n 2 == 0
 odd n = not (even n)
 
-gcd :: Int -> Int -> Int
+gcd :: Integral a => a -> a -> a
 gcd x y = gcd' (abs x) (abs y)
-    where gcd' a 0 = a
-          gcd' a b = gcd' b (rem a b)
+    where gcd' a b = if b == 0 then a else gcd' b (rem a b)
 
-lcm :: Int -> Int -> Int
-lcm _ 0 = 0
-lcm 0 _ = 0
-lcm x y = abs (quot x (gcd x y) * y)
+lcm :: Integral a => a -> a -> a
+lcm x y = if x == 0 || y == 0 then 0 else abs (quot x (gcd x y) * y)
 
 -- x ^ n by repeated squaring.
-(^) :: Num a => a -> Int -> a
+(^) :: (Num a, Integral b) => a -> b -> a
 x ^ n = if n < 0 then error "Prelude.^: negative exponent"
         else if n == 0 then 1
         else power x (n - 1) x
@@ -838,9 +897,58 @@ x ^ n = if n < 0 then error "Prelude.^: negative exponent"
                           else if even e then power (b * b) (quot e 2) acc
                           else power b (e - 1) (b * acc)
 
--- Integer is an Int until #86, so this is fromInteger on the way in.
-fromIntegral :: Num b => Int -> b
-fromIntegral n = fromInteger (#primIntToInteger n)
+(^^) :: (Fractional a, Integral b) => a -> b -> a
+x ^^ n = if n >= 0 then x ^ n else recip (x ^ negate n)
+
+fromIntegral :: (Integral a, Num b) => a -> b
+fromIntegral n = fromInteger (toInteger n)
+
+realToFrac :: (Real a, Fractional b) => a -> b
+realToFrac x = fromRational (toRational x)
+
+-- Ratios, as in the Report's Ratio module (chapter 12).  Each operation
+-- reduces its result to lowest terms with a positive denominator.
+
+ratioReduce :: Integral a => a -> a -> Ratio a
+ratioReduce x y =
+    if y == 0 then error "Ratio has zero denominator"
+    else let d = gcd x y
+             s = signum y
+         in MkRatio (quot x d * s) (quot y d * s)
+
+instance (Eq a) => Eq (Ratio a) where
+    MkRatio x y == MkRatio x' y' = x == x' && y == y'
+
+instance (Integral a) => Ord (Ratio a) where
+    MkRatio x y <= MkRatio x' y' = x * y' <= x' * y
+    compare (MkRatio x y) (MkRatio x' y') = compare (x * y') (x' * y)
+
+instance (Show a) => Show (Ratio a) where
+    showsPrec p (MkRatio x y) =
+        showParen (p > 7)
+          (showsPrec 8 x . showString " % " . showsPrec 8 y)
+
+instance (Integral a) => Num (Ratio a) where
+    MkRatio x y + MkRatio x' y' = ratioReduce (x * y' + x' * y) (y * y')
+    MkRatio x y - MkRatio x' y' = ratioReduce (x * y' - x' * y) (y * y')
+    MkRatio x y * MkRatio x' y' = ratioReduce (x * x') (y * y')
+    negate (MkRatio x y) = MkRatio (negate x) y
+    abs (MkRatio x y) = MkRatio (abs x) y
+    signum (MkRatio x _) = MkRatio (signum x) 1
+    fromInteger n = MkRatio (fromInteger n) 1
+
+instance (Integral a) => Real (Ratio a) where
+    toRational (MkRatio x y) = MkRatio (fromIntegral x) (fromIntegral y)
+
+instance (Integral a) => Fractional (Ratio a) where
+    MkRatio x y / MkRatio x' y' = ratioReduce (x * y') (y * x')
+    recip (MkRatio x y) = ratioReduce y x
+    fromRational (MkRatio x y) = ratioReduce (fromIntegral x) (fromIntegral y)
+
+instance (Integral a) => RealFrac (Ratio a) where
+    properFraction (MkRatio x y) =
+        let qr = quotRem x y
+        in (fromIntegral (fst qr), MkRatio (snd qr) y)
 
 --  An IO action takes the world token and either succeeds, with its
 --  result, or fails with an IOError.  Either way it hands on the world

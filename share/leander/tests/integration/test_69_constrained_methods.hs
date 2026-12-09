@@ -48,3 +48,16 @@ instance Holder Maybe where
 --  (Eq, from Ord) the method uses.
 cmHolder = has 2 (Two 1 2) && not (has 3 (Two 1 2)) && has 4 (Just 4)
            && count 2 (Two 1 3) == 1 && count 5 (Just 5) == 1
+
+--  A default that uses a superclass of its method's own context: Ord b
+--  for (<), from Integral b (#192).
+class Signed a where
+  below :: Integral b => a -> b -> Bool
+  below _ n = n < 0
+  same :: Ord b => a -> b -> Bool
+  same _ n = n == n
+
+instance Signed Box
+
+cmDefaultSuper = below (Box 1) (negate 2) && not (below (Box 1) 3)
+                 && same (Box 1) 'x'
