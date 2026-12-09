@@ -870,6 +870,30 @@ package body Leander.Tests.Integration is
          "head []",
          "Prelude.head: empty list");
       Test_Runtime_Error
+        ("runtime error: quot by zero",
+         "(7 :: Int) `quot` 0",
+         "divide by zero");
+      Test_Runtime_Error
+        ("runtime error: rem by zero",
+         "(7 :: Int) `rem` 0",
+         "divide by zero");
+      Test_Runtime_Error
+        ("runtime error: div by zero",
+         "(7 :: Int) `div` 0",
+         "divide by zero");
+      Test_Runtime_Error
+        ("runtime error: mod by zero",
+         "(7 :: Int) `mod` 0",
+         "divide by zero");
+      Test_Runtime_Error
+        ("runtime error: quotRem by zero",
+         "snd ((7 :: Int) `quotRem` 0)",
+         "divide by zero");
+      Test_Runtime_Error
+        ("runtime error: divMod by zero",
+         "snd ((7 :: Int) `divMod` 0)",
+         "divide by zero");
+      Test_Runtime_Error
         ("runtime error: a case that matches nothing",
          "case Nothing of { Just x -> x }",
          "Non-exhaustive patterns");

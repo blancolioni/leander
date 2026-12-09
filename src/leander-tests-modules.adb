@@ -270,6 +270,7 @@ package body Leander.Tests.Modules is
                    & "|bindIO|returnIO"  --  IO's Monad methods
                    & "|IOResult|IOSuccess|IOFailure|unIO"  --  IO's result
                    & "|ioFailure"        --  runIO, for an uncaught IOError
+                   & "|divZeroError"     --  Integral Int's, for a zero divisor
                    & "|runIO"            --  the driver's, for main (#256)
                    & "|IOErrorKind|IOUserError|MkIOError"  --  abstract IOError
                    & "|IOEOFError|IONoSuchThing|IOPermission"
