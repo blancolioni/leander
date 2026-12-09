@@ -1972,6 +1972,31 @@ package body Leander.Tests.Integration is
          "cwBoth", "K",
          Handle);
       Test_Module
+        ("module: a constrained method defined in the instance",
+         Test_Root & "test_69_constrained_methods.hs",
+         "cmInstance", "K",
+         Handle);
+      Test_Module
+        ("module: a constrained method's class default",
+         Test_Root & "test_69_constrained_methods.hs",
+         "cmDefault", "K",
+         Handle);
+      Test_Module
+        ("module: a constrained method in a constrained instance",
+         Test_Root & "test_69_constrained_methods.hs",
+         "cmContext", "K",
+         Handle);
+      Test_Module
+        ("module: a constrained method used twice",
+         Test_Root & "test_69_constrained_methods.hs",
+         "cmTwice", "K",
+         Handle);
+      Test_Module
+        ("module: constrained methods of a constructor class",
+         Test_Root & "test_69_constrained_methods.hs",
+         "cmHolder", "K",
+         Handle);
+      Test_Module
         ("module: an as-pattern",
          Test_Root & "test_58_as_patterns.hs",
          "asFocused", "2",
