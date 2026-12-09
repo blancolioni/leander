@@ -9,6 +9,7 @@ import Control.Monad
 import Data.List
 import qualified Data.Char as C
 import qualified Data.Map as M
+import Data.Monoid
 
 stdFromMaybe = fromMaybe 0 Nothing + fromMaybe 0 (Just 7) == 7
 
@@ -147,3 +148,44 @@ stdMapInstances =
   && abc /= M.insert 4 "d" abc
   && show abc == "fromList [(1,\"a\"),(2,\"b\"),(3,\"c\")]"
   && show (Just (M.singleton 1 'x')) == "Just (fromList [(1,'x')])"
+
+--  Data.Monoid (#215).
+
+stdMonoidBasics =
+  mconcat ["ab", "c", ""] == "abc"
+  && [1, 2] <> [3] == [1, 2, 3]
+  && mconcat [(), ()] == ()
+  && (compare 1 1 <> compare 2 3) == LT
+  && (compare 1 2 <> compare 3 2) == LT
+  && mempty == EQ
+
+stdMonoidMaybeTuples =
+  Just [1] <> Nothing <> Just [2] == Just [1, 2]
+  && noInts <> noInts == noInts
+  && ("a", [True]) <> ("b", [False]) == ("ab", [True, False])
+  && ("a", "b", "c") <> ("d", "e", "f") == ("ad", "be", "cf")
+
+noInts :: Maybe [Int]
+noInts = Nothing
+
+emptyShow :: Int -> String
+emptyShow = mempty
+
+--  Functions combine pointwise: hooks composed the way xmonad's
+--  composeAll does.
+stdMonoidFunctions =
+  mconcat [show, \_ -> "-", show . (* 2)] 21 == "21-42"
+  && emptyShow 3 == ""
+
+stdMonoidNewtypes =
+  appEndo (Endo (+ 1) <> Endo (* 2)) 5 == 11
+  && appEndo mempty 'x' == 'x'
+  && getAll (mconcat (map (All . even) [2, 4]))
+  && not (getAll (All True <> All False))
+  && not (getAny (mconcat (map (Any . odd) [2, 4])))
+  && getAny (Any False <> Any True)
+  && getSum (mconcat (map Sum [1 .. 10])) == 55
+  && getProduct (mconcat (map Product [1 .. 5])) == 120
+  && getFirst (First Nothing <> First (Just 1) <> First (Just 2)) == Just 1
+  && getLast (Last (Just 1) <> Last (Just 2) <> Last Nothing) == Just 2
+  && show (Sum 3) == "Sum {getSum = 3}"
