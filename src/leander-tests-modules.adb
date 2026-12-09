@@ -276,6 +276,7 @@ package body Leander.Tests.Modules is
                    & "|hPutChar|hGetCharMaybe|hClose|openFileMode"
                    & "|unsafeInterleaveIO|lazyRead"
                    & "|thenCmp"          --  tuple Ord helper
+                   & "|ratioReduce"      --  Ratio instances; (%) in Data.Ratio
                    --  Read's lexer and readers; Data.Char's in the Report
                    & "|lexFracExp|lexExp|lexString|lexStringItem"
                    & "|lexLitChar|lexEscape|readLitChar|readEscape"

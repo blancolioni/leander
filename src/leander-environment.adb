@@ -1766,6 +1766,38 @@ package body Leander.Environment is
                            end if;
                         end loop;
 
+                        --  Then the rest of the declared context, which is
+                        --  the method's own -- Integral b, in
+                        --  floor :: Integral b => a -> b -- in declared
+                        --  order: a use site applies those dictionaries
+                        --  after the class's (issue #192).  A superclass
+                        --  of any of these that the body uses -- Ord b,
+                        --  for floor's (<) -- is selected from it, as for
+                        --  any binding, rather than becoming a parameter
+                        --  that no use site supplies.
+                        for D of Explicit.Dictionaries loop
+                           declare
+                              P : constant Leander.Core.Predicates.Instance :=
+                                    Leander.Core.Predicates.Predicate
+                                      (D.Class_Id,
+                                       Leander.Core.Types.Reference
+                                         (D.Get_Type.Apply
+                                            (Method_Context
+                                               .Current_Substitution)));
+                              Dict : constant String := "<" & P.Show & ">";
+                           begin
+                              if not Seen.Contains (Dict) then
+                                 Seen.Include (Dict);
+                                 Full_Count := Full_Count + 1;
+                                 Full_Predicates (Full_Count) := P;
+                              end if;
+                           end;
+                        end loop;
+
+                        Tree := Leander.Core.Expressions.Supply_Superclasses
+                          (Tree, Full_Predicates (1 .. Full_Count),
+                           Method_Context, This'Unchecked_Access);
+
                         --  The Type_Env scheme recorded for this default
                         --  must describe exactly the dictionary parameters
                         --  Tree gets wrapped in below -- not the method's
@@ -1794,7 +1826,10 @@ package body Leander.Environment is
                                  Dict : constant String :=
                                    "<" & P.Show & ">";
                               begin
-                                 if not Seen.Contains (Dict) then
+                                 if not Seen.Contains (Dict)
+                                   and then Leander.Calculus.Has_Reference
+                                     (Tree, Dict)
+                                 then
                                     Seen.Include (Dict);
                                     Full_Count := Full_Count + 1;
                                     Full_Predicates (Full_Count) := P;

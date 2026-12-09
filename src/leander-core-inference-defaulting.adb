@@ -2,7 +2,9 @@ with Ada.Exceptions;
 with Ada.Strings.Fixed;
 
 with Leander.Core.Alts;
+with Leander.Core.Kinds;
 with Leander.Core.Type_Classes;
+with Leander.Core.Tycons;
 with Leander.Core.Types.Unification;
 with Leander.Names;
 
@@ -20,9 +22,20 @@ package body Leander.Core.Inference.Defaulting is
        or else Class = "Bounded" or else Class = "Ix");
 
    --  The types tried, in order: default (Integer, Double) in the Report,
-   --  but Int is the only number type there is (#86, #85).
+   --  but Int stands in for Integer until #86, and there is no floating
+   --  point (#85), so a Fractional type defaults to the Prelude's
+   --  Rational, a Ratio Int (#192).  A type is tried only where it has an
+   --  instance of every class, so Rational is never chosen where Int will
+   --  do.
    function Defaults return Leander.Core.Types.Type_Array
-   is ([1 => Leander.Core.Types.T_Int]);
+   is ([Leander.Core.Types.T_Int,
+        Leander.Core.Types.Application
+          (Leander.Core.Types.TCon
+             (Leander.Core.Tycons.Tycon
+                (To_Conid ("Ratio"),
+                 Leander.Core.Kinds.Kind_Function
+                   (Leander.Core.Kinds.Star, Leander.Core.Kinds.Star))),
+           Leander.Core.Types.T_Int)]);
 
    procedure Default_Reduced
      (Context    : in out Inference_Context'Class;
