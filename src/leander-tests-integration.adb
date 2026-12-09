@@ -870,6 +870,10 @@ package body Leander.Tests.Integration is
          "head []",
          "Prelude.head: empty list");
       Test_Runtime_Error
+        ("runtime error: undefined",
+         "undefined :: Int",
+         "Prelude.undefined");
+      Test_Runtime_Error
         ("runtime error: quot by zero",
          "(7 :: Int) `quot` 0",
          "divide by zero");
@@ -911,6 +915,9 @@ package body Leander.Tests.Integration is
          "Non-exhaustive patterns");
 
       Leander.Clear_Errors;
+      --  undefined is an error only when it is needed (#179).
+      Test_Eval ("length [undefined, undefined]", "Int", "2", Handle);
+      Test_Eval ("fst (1 :: Int, undefined)", "Int", "1", Handle);
       Test_Rejected ("1 + True", Handle);
       --  No instance can match a function type: a type error, not a crash
       --  when the program is linked (issue #76).

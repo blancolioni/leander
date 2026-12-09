@@ -174,7 +174,7 @@ Item-by-item status against the Report's Prelude export list is tracked in [#97]
 | Area | Status | Note |
 |---|---|---|
 | List functions | 🟡 | Have: `map filter foldr foldl foldl' foldl1 (++) concat reverse length null head tail last init (!!) take drop takeWhile dropWhile span break iterate repeat replicate cycle zip zipWith and or any all elem notElem lookup sum product maximum minimum`. Also `zip3 zipWith3 unzip unzip3`. Also `concatMap foldr1 splitAt lines words unlines unwords scanl scanl1 scanr scanr1` (#79). `sum` and `product` work at any `Num`. |
-| Miscellaneous | 🟡 | Have `id const (.) flip ($) ($!) seq not (&&) (\|\|) otherwise fst snd curry uncurry subtract error`. Also `until`, `asTypeOf` and `(=<<)` (#79), and `subtract` at any `Num`. Missing `undefined`. |
+| Miscellaneous | 🟡 | Have `id const (.) flip ($) ($!) seq not (&&) (\|\|) otherwise fst snd curry uncurry subtract error`. Also `until`, `asTypeOf` and `(=<<)` (#79), and `subtract` at any `Num`, and `undefined` (#179). |
 | `Maybe` | 🟡 | Type, `maybe`, derived `Eq`, `Show`, Functor/Applicative/Monad. `fromMaybe`, `isJust`, `catMaybes`, `mapMaybe` and the rest are in `Data.Maybe` (#213). |
 | `Either` | 🟡 | Type, `either`, derived `Eq`, `Ord` and `Show`, `Read`, and Functor/Applicative/Monad (#84). |
 | Tuples | 🟡 | `Eq`, `Ord`, `Show`, `Read` and `Bounded` instances up to size 7 (#181); the Report asks for 15. |
@@ -202,7 +202,7 @@ These are wrong answers or crashes in forms that are otherwise supported.
 
 ### Tier 1 — cheap, high-frequency (do first)
 
-1. ~~**Prelude breadth.**~~ Mostly landed: folds, zips, `drop`/`takeWhile`/`dropWhile`/`span`/`break`, `elem`/`lookup`/`(!!)`, `replicate`/`iterate`/`repeat`/`cycle`, `any`/`all`/`and`/`or`, `maximum`/`minimum`, `Either`+`either`. Still missing: `concatMap`, `lines`/`words`/`unlines`/`unwords`, scans, `fromMaybe` and friends, `even`/`odd`, `quot`/`rem`, `(^)`, `undefined`.
+1. ~~**Prelude breadth.**~~ Mostly landed: folds, zips, `drop`/`takeWhile`/`dropWhile`/`span`/`break`, `elem`/`lookup`/`(!!)`, `replicate`/`iterate`/`repeat`/`cycle`, `any`/`all`/`and`/`or`, `maximum`/`minimum`, `Either`+`either`. Still missing: `concatMap`, `lines`/`words`/`unlines`/`unwords`, scans, `fromMaybe` and friends, `even`/`odd`, `quot`/`rem`, `(^)`.
 2. ~~**Guards** (function equations + case alts).~~ Landed for boolean guards; pattern guards and `let` in guards remain.
 3. ~~**`deriving Show`** (then `Ord`).~~ Landed with `Enum` and `Bounded` in #54, and `deriving Read` in #154.
 
