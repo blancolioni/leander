@@ -1875,6 +1875,9 @@ package body Leander.Tests.Integration is
       Test_Module_Reports
         ("module: an invalid pattern is reported",
          Test_Root & "test_63_invalid_pattern.hs");
+      Test_Module_Reports
+        ("module: an unbound variable in an implicit binding",
+         Test_Root & "test_64_unbound_implicit.hs");
       Test_Module
         ("module: an as-pattern",
          Test_Root & "test_58_as_patterns.hs",
