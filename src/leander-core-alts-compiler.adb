@@ -76,9 +76,12 @@ package body Leander.Core.Alts.Compiler is
          This.Con_Dfl := (Nullable_Pattern (First_Alt.Pat),
                           Nullable_Expression (First_Alt.Expr));
       elsif Pat_Type.Is_Constructor
-        and then Pat_Type.Head = To_Conid ("Int")
+        and then Pat_Type.Head in To_Conid ("Int") | To_Conid ("Char")
       then
+         --  Int and Char literals are both compared with the primitive
+         --  (#190).
          This.Compare_Mode := True;
+         This.Literal_Type := Pat_Type;
          for Alt of Alts loop
             declare
                Pat  : constant Nullable_Pattern_Reference := Alt.Pat;
@@ -248,7 +251,9 @@ package body Leander.Core.Alts.Compiler is
                end if;
             end if;
             if Leander.Core.Types.Equivalent
-              (This.Literal_Type, Leander.Core.Types.T_Int)
+                 (This.Literal_Type, Leander.Core.Types.T_Int)
+              or else Leander.Core.Types.Equivalent
+                (This.Literal_Type, Leander.Core.Types.T_Char)
             then
                for Cp of reverse This.Con_Pats loop
                   R :=

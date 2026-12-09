@@ -54,7 +54,7 @@ Last checked against `f17c29c` (2026-10-09), by running each form through
 | Variable / wildcard `_` | ✅ | |
 | Constructor patterns | ✅ | |
 | Cons / list patterns `(x:xs)` | ✅ | |
-| Literal patterns | 🟡 | Integer literal patterns at any `Num` type, matched with `==` against `fromInteger n` (by the primitive at `Int`). Char and float literal patterns fail with "undefined constructor: Char/Double"; string literal patterns fail an assertion in `leander-core-patterns.ads`. |
+| Literal patterns | 🟡 | Integer literal patterns at any `Num` type, matched with `==` against `fromInteger n` (by the primitive at `Int`). Char literal patterns are matched by the primitive, and a string literal pattern is its list of characters, matched one at a time like any nested pattern (#190). Float literal patterns fail with "undefined constructor: Double". |
 | Nested patterns | ✅ | To any depth, in function equations, `case` and lambdas: `Just (x:_)`, `x:y:rest`, `[a,b]`, `(Just x, y)`, `Just 0`. The core still takes only variables as constructor arguments, so each equation with a nested pattern is matched one pattern at a time, an inner pattern being matched against a fresh variable once the outer match has bound it. |
 | Multiple equations | ✅ | Tried top to bottom, each falling through to the next when any of its patterns fails, including in a later column. Equations that can be told apart by their first column alone are dispatched in one step. |
 | Infix definitions | ✅ | `x <+> y = …`, operator or backticked name, with a whole pattern either side (`Just x <|> _`), and the Report's `( funlhs ) apat` form, `(f <+> g) x = …` (#132). |
@@ -220,4 +220,4 @@ These are wrong answers or crashes in forms that are otherwise supported.
 9. ~~**Module imports/exports** (multi-file programs).~~ Landed — see `share/leander/docs/modules.md`. Any module's `.skix` is read back, and imports its imports' values by name (#167).
 10. ~~**Input IO** (`getLine`/`getChar`).~~ Landed with lazy `getContents`/`interact` and file IO in #89.
 11. ~~**Real layout algorithm** (replace ad-hoc indent checks).~~ Landed in #191.
-12. **Char/String literal patterns**, **left sections**, **`where` on case alternatives**, **instances with no `where`** — small polish items.
+12. ~~**Char/String literal patterns**~~ (#190), **left sections**, **`where` on case alternatives**, **instances with no `where`** — small polish items.
