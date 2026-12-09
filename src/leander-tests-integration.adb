@@ -2134,6 +2134,39 @@ package body Leander.Tests.Integration is
          Test_Root & "test_72_bits.hs",
          "btMasks", "K",
          Handle);
+
+      --  Int arithmetic wraps at the width's limit (#258)
+
+      Test_Module
+        ("module: Int wraps: addition",
+         Test_Root & "test_73_int_wrap.hs",
+         "iwAdd", "K",
+         Handle);
+      Test_Module
+        ("module: Int wraps: subtraction",
+         Test_Root & "test_73_int_wrap.hs",
+         "iwSub", "K",
+         Handle);
+      Test_Module
+        ("module: Int wraps: negate minBound",
+         Test_Root & "test_73_int_wrap.hs",
+         "iwNegate", "K",
+         Handle);
+      Test_Module
+        ("module: Int wraps: multiplication",
+         Test_Root & "test_73_int_wrap.hs",
+         "iwMul", "K",
+         Handle);
+      Test_Module
+        ("module: Int wraps: minBound divided by -1",
+         Test_Root & "test_73_int_wrap.hs",
+         "iwDiv", "K",
+         Handle);
+      Test_Module
+        ("module: Int wraps: a wrapped value computes",
+         Test_Root & "test_73_int_wrap.hs",
+         "iwRoundTrip", "K",
+         Handle);
       Test_Module
         ("module: a ratio shown",
          Test_Root & "test_70_ratio.hs",

@@ -5,11 +5,23 @@ on:
     branches: [ "main" ]
   pull_request:
     branches: [ "main" ]
-  
+
 jobs:
-  build:
+  build-representation:
+    # Every build of Leander is tested with each of Skit's object
+    # representations (Skit's ADR 0001, option D; the Object_Representation
+    # variable in skit/alire.toml): Int is 30 bits in Tagged_32 and 32 in
+    # NaN_Boxed_64, and code that depends on the width is tested in both
+    # (#258).
+    strategy:
+      fail-fast: false
+      matrix:
+        representation: [ Tagged_32, NaN_Boxed_64 ]
+
+    name: build (${{ matrix.representation }})
+
     runs-on: ubuntu-latest
-    
+
     steps:
     - name: Checkout
       uses: actions/checkout@v3
@@ -19,7 +31,7 @@ jobs:
       with:
         repository: blancolioni/skit
         path: ./skit
-                
+
     - name: Set up alire
       uses: alire-project/setup-alire@v2
       with:
@@ -31,9 +43,17 @@ jobs:
     - name: Show toolchain
       run: alr toolchain
 
+    - name: Choose the object representation
+      run: |
+        printf '\n[configuration.values]\nskit.Object_Representation = "%s"\n' \
+          "${{ matrix.representation }}" >> alire.toml
+
     - name: Build Leander
       run: alr build
-      
+
+    - name: Run the self tests
+      run: ./bin/leander --self-test
+
     - name: Run tests
       run: ./bin/leander --main=./share/leander/tests/RunTests.hs
 
@@ -45,4 +65,16 @@ jobs:
         echo "$out"
         echo "$out" | grep -qx 'Prelude> 2'
         echo "$out" | grep -qx 'Prelude> Prelude> 5'
-      
+
+  # Branch protection requires a check named "build". The matrix jobs above
+  # report as "build (<representation>)", so this job reports "build" once
+  # all of them have finished. It runs even when one fails, and fails
+  # itself unless every one succeeded: a skipped job would count as
+  # passing.
+  build:
+    needs: build-representation
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+    - name: Check every representation passed
+      run: test "${{ needs.build-representation.result }}" = success
