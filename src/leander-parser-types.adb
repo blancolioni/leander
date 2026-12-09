@@ -303,7 +303,6 @@ package body Leander.Parser.Types is
       return Leander.Syntax.Types.Reference
    is
       use Leander.Syntax.Types;
-      Indent : constant Positive := Tok_Indent;
       Loc    : constant Leander.Source.Source_Location :=
                  Current_Source_Location;
 
@@ -311,9 +310,7 @@ package body Leander.Parser.Types is
       Expr : Reference := Parse_Atomic_Type (Context);
    begin
 
-      while Tok_Indent > Indent
-        and then At_Atomic_Type
-      loop
+      while At_Atomic_Type loop
          declare
             Right : constant Reference := Parse_Atomic_Type (Context);
          begin

@@ -148,6 +148,9 @@ package body Leander.Parser.Expressions is
       Cond, T, F : Leander.Syntax.Expressions.Reference)
       return Leander.Syntax.Expressions.Reference;
 
+   procedure Skip_Semi_Before (Keyword : Leander.Parser.Tokens.Token);
+   --  Scan past a ";" directly before Keyword.
+
    function Parse_Guard_Arms
      (Context   : Parse_Context'Class;
       Separator : Leander.Parser.Tokens.Token;
@@ -1011,6 +1014,20 @@ package body Leander.Parser.Expressions is
       return Pat;
    end Parse_Atomic_Pattern;
 
+   ----------------------
+   -- Skip_Semi_Before --
+   ----------------------
+
+   procedure Skip_Semi_Before (Keyword : Leander.Parser.Tokens.Token) is
+   begin
+      --  "if e; then e; else e" (Haskell 2010, section 3.6): in a do
+      --  block, layout puts a ";" before a "then" or "else" written at
+      --  the column of the statements.
+      if Tok = Tok_Semi and then Next_Tok = Keyword then
+         Scan;
+      end if;
+   end Skip_Semi_Before;
+
    -------------
    -- Make_If --
    -------------
@@ -1326,11 +1343,7 @@ package body Leander.Parser.Expressions is
 
       Push_Operand;
 
-      --  An operator no further right than the items of the enclosing
-      --  layout block begins the next item, as the layout rule's
-      --  implicit ';' would make it: "-2" in a case alternative below
-      --  "-1 -> 100" is a pattern, not "- 2" (#205).
-      while At_Infix_Operator and then Tok_Indent > Layout_Indent loop
+      while At_Infix_Operator loop
          declare
             Name     : constant String := Scan_Infix_Operator (Context);
          begin
@@ -1371,13 +1384,10 @@ package body Leander.Parser.Expressions is
    begin
       if At_Atomic_Expression then
          declare
-            Indent  : constant Positive := Tok_Indent;
             Expr    : Leander.Syntax.Expressions.Reference :=
                         Parse_Atomic_Expression (Context);
          begin
-            while At_Atomic_Expression
-              and then Tok_Indent > Indent
-            loop
+            while At_Atomic_Expression loop
                declare
                   Loc : constant Source.Source_Location :=
                           Current_Source_Location;
@@ -1482,26 +1492,7 @@ package body Leander.Parser.Expressions is
                     Leander.Syntax.Bindings.Empty;
          begin
             Scan;
-            if Tok = Tok_Left_Brace then
-               Scan;
-               loop
-                  Bindings.Parse_Binding (Context, Bs);
-                  if Tok = Tok_Semi then
-                     Scan;
-                  else
-                     exit;
-                  end if;
-               end loop;
-               if Tok = Tok_Right_Brace then
-                  Scan;
-               else
-                  Error ("missing '}'");
-               end if;
-            else
-               while Bindings.At_Binding loop
-                  Bindings.Parse_Binding (Context, Bs);
-               end loop;
-            end if;
+            Bindings.Parse_Binding_Block (Context, Bs);
             if Tok /= Tok_In then
                Error ("expected 'in' or binding at " & Tok'Image);
             else
@@ -1571,9 +1562,11 @@ package body Leander.Parser.Expressions is
          begin
             Scan;
             Cond := Parse_Expression (Context);
+            Skip_Semi_Before (Tok_Then);
             if Tok = Tok_Then then
                Scan;
                T := Parse_Expression (Context);
+               Skip_Semi_Before (Tok_Else);
                if Tok = Tok_Else then
                   Scan;
                   F := Parse_Expression (Context);
@@ -1778,31 +1771,18 @@ package body Leander.Parser.Expressions is
                     Leander.Syntax.Bindings.Empty;
          begin
             Scan;
-            if Tok = Tok_Left_Brace then
+            Bindings.Parse_Binding_Block (Context, Bs);
+
+            if Tok = Tok_In then
+               --  "let decls in e" written as a statement is an
+               --  expression statement.
                Scan;
-               loop
-                  Bindings.Parse_Binding (Context, Bs);
-                  if Tok = Tok_Semi then
-                     Scan;
-                  else
-                     exit;
-                  end if;
-               end loop;
-               if Tok = Tok_Right_Brace then
-                  Scan;
-               else
-                  Error ("missing '}'");
-               end if;
-            else
-               declare
-                  Col : constant Natural := Tok_Column;
-               begin
-                  while Tok_Column >= Col
-                    and then Bindings.At_Binding
-                  loop
-                     Bindings.Parse_Binding (Context, Bs);
-                  end loop;
-               end;
+               return Statement_Record'
+                 (Class      => Expression_Statement,
+                  Location   => Loc,
+                  Expression =>
+                    Syntax.Expressions.Let
+                      (Loc, Bs, Parse_Expression (Context)));
             end if;
 
             return Statement_Record'

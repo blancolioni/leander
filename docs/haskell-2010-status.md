@@ -24,7 +24,7 @@ Last checked against `f17c29c` (2026-10-09), by running each form through
 | String literals | ✅ | Latin-1 only. |
 | Escape sequences | ✅ | All of Report 2.6: `\a \b \f \n \r \t \v \\ \" \'`, ASCII control names (`\SOH`, longest match), `\^A`, `\65`/`\x41`/`\o101`, and in strings `\&` and gaps, including gaps across lines. A code above 255 is rejected. |
 | Negative literals | ✅ | `-1` is prefix negation (see Expressions). Written on a literal, it is a negative literal, so `f (-1) = ...` and a case alternative `-1 -> ...` are negative literal patterns (section 3.17; #205). |
-| Layout / offside rule | 🟡 | Ad-hoc per-construct indent checks; no real layout algorithm, no virtual braces, no parse-error close. An infix operator no further right than the items of the enclosing block starts the next item (#205). |
+| Layout / offside rule | ✅ | The Report's algorithm (section 10.3; #191): the lexical layer inserts the implied braces and semicolons as the parser reads, after `let`, `where`, `do` and `of` and around a module's body. parse-error(t) is approximated: an implicit block closes at a token that cannot continue it, which covers `let … in` on one line, a block closed by `)`, `,` or `then`, and the like, but not a token that could continue the block yet fails later. |
 | Explicit braces / semicolons | ✅ | |
 | Line comments `--` | ✅ | Per the Report, `-->` and the like are operators, not comments. |
 | Block comments `{- -}` | ✅ | Nested. Pragmas (`{-# … #-}`) are skipped as comments. |
@@ -219,5 +219,5 @@ These are wrong answers or crashes in forms that are otherwise supported.
 
 9. ~~**Module imports/exports** (multi-file programs).~~ Landed — see `share/leander/docs/modules.md`. Any module's `.skix` is read back, and imports its imports' values by name (#167).
 10. ~~**Input IO** (`getLine`/`getChar`).~~ Landed with lazy `getContents`/`interact` and file IO in #89.
-11. **Real layout algorithm** (replace ad-hoc indent checks) — foundational but higher risk; do when the ad-hoc rules start failing real code.
+11. ~~**Real layout algorithm** (replace ad-hoc indent checks).~~ Landed in #191.
 12. **Char/String literal patterns**, **left sections**, **`where` on case alternatives**, **instances with no `where`** — small polish items.

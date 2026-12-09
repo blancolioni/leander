@@ -13,6 +13,20 @@ private package Leander.Parser.Lexical is
    --
    --  Nothing here requires a source to be open: with none, Tok is
    --  Tok_End_Of_File and Error and Warning report without a position.
+   --
+   --  Layout (Haskell 2010, section 10.3; #191) is applied here, as the
+   --  parser reads: the token stream has the braces and semicolons that
+   --  layout implies, as Tok_Left_Brace, Tok_Semi and Tok_Right_Brace
+   --  marked virtual. After "let", "where", "do" or "of" with no "{"
+   --  after it, a block opens at the next token's column; a line starting
+   --  at that column starts its next item, and one further left closes
+   --  it. A module source that does not start with "module" or "{" is a
+   --  block too. An explicit "{" opens a block that only "}" closes. At
+   --  the end of the source, every implicit block is closed.
+   --
+   --  The rule that closes an implicit block wherever the next token could
+   --  not continue it -- parse-error(t) -- needs the parser, which calls
+   --  Close_Implicit_Block.
 
    type Token_Set is array (Positive range <>) of Token;
 
@@ -23,10 +37,11 @@ private package Leander.Parser.Lexical is
    is (for some T of Right => T = Left);
 
    procedure Open (Name : String);
-   --  Open the source file Name.
+   --  Open the module source file Name.
 
    procedure Open_String (Text : String);
-   --  Open Text as a source, under the name "user input".
+   --  Open Text as a source, under the name "user input". It is an
+   --  expression, so layout opens no block at its start.
 
    procedure Close;
 
@@ -44,6 +59,28 @@ private package Leander.Parser.Lexical is
    function Tok_Column (Ahead : Natural) return Natural;
 
    procedure Scan;
+
+   function Tok_Is_Virtual return Boolean;
+   --  The current token is a brace or semicolon that layout implies.
+
+   function Close_Implicit_Block return Boolean;
+   --  Haskell 2010's parse-error(t): when the innermost block is implicit,
+   --  close it before the current token, which becomes a virtual "}", and
+   --  return True. Otherwise return False and change nothing.
+
+   procedure Open_Block;
+   --  Scan past the "{" that starts a block, explicit or implied, or
+   --  report its absence.
+
+   procedure Close_Block;
+   --  Scan past the "}" that ends a block. When the current token is
+   --  something else, an implicit block is closed before it, as
+   --  parse-error(t) does; an explicit one is reported as missing its
+   --  "}", and skipped to it.
+
+   procedure Skip_Item;
+   --  Skip to the ";" or "}" that ends the current item of a block,
+   --  passing over any blocks nested in it, and stop there.
 
    procedure Expect
      (T          : Token;

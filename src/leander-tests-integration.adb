@@ -1801,6 +1801,71 @@ package body Leander.Tests.Integration is
       Test_Module_Reports
         ("module: a negation after a tighter operator",
          Test_Root & "test_61_negation_mixed.hs");
+
+      --  The layout algorithm (#191).
+      Test_Module
+        ("layout: nested where blocks",
+         Test_Root & "test_62_layout.hs",
+         "layNested", "7",
+         Handle);
+      Test_Module
+        ("layout: a do block with let and if at its column",
+         Test_Root & "test_62_layout.hs",
+         "layDoValue", "8",
+         Handle);
+      Test_Module
+        ("layout: a let expression in a guard",
+         Test_Root & "test_62_layout.hs",
+         "layGuards", "1",
+         Handle);
+      Test_Module
+        ("layout: a list with leading commas",
+         Test_Root & "test_62_layout.hs",
+         "laySum", "6",
+         Handle);
+      Test_Module
+        ("layout: let and in on one line",
+         Test_Root & "test_62_layout.hs",
+         "layOneLine", "3",
+         Handle);
+      Test_Module
+        ("layout: a do block closed by a parenthesis",
+         Test_Root & "test_62_layout.hs",
+         "layParen", "5",
+         Handle);
+      Test_Module
+        ("layout: explicit braces in a layout block",
+         Test_Root & "test_62_layout.hs",
+         "layBraces", "3",
+         Handle);
+      Test_Module
+        ("layout: a case in a do block",
+         Test_Root & "test_62_layout.hs",
+         "layCaseValue", "20",
+         Handle);
+      Test_Module
+        ("layout: a where closes a case",
+         Test_Root & "test_62_layout.hs",
+         "layWheres", "10",
+         Handle);
+      Test_Module
+        ("layout: operators on continuation lines",
+         Test_Root & "test_62_layout.hs",
+         "layOps", "7",
+         Handle);
+      Test_Module
+        ("layout: a case on one line",
+         Test_Root & "test_62_layout.hs",
+         "layCaseLine", "5",
+         Handle);
+      Test_Module
+        ("layout: an empty class block",
+         Test_Root & "test_62_layout.hs",
+         "layAfterEmpty", "4",
+         Handle);
+      Test_Module_Reports
+        ("layout: an equation left of its class's block",
+         Test_Root & "test_62_layout_offside.hs");
       Test_Module
         ("module: an as-pattern",
          Test_Root & "test_58_as_patterns.hs",
@@ -3000,6 +3065,13 @@ package body Leander.Tests.Integration is
       Test_Module_Fails
         ("module: a missing name qualified by its own module is reported",
          Modules_Root & "bad/BadSelfQualified.hs");
+
+      --  Layout ends an import at the start of the next line (#228).
+      Test_Module
+        ("module: a declaration after an import starts with '(' or as",
+         Modules_Root & "ImportThenOperator.hs",
+         "importThenOperator", "K",
+         Handle);
 
       Test_Module_Fails
         ("module: a qualified Prelude import brings in nothing bare",

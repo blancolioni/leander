@@ -210,8 +210,6 @@ package body Leander.Parser.Declarations is
          end if;
       end Add_Constraint;
 
-      Indent : constant Positive := Tok_Indent;
-
    begin
       pragma Assert (Tok = Tok_Class);
       Scan;
@@ -245,13 +243,11 @@ package body Leander.Parser.Declarations is
          --  "where" and the declarations after it are optional (Haskell
          --  2010, section 4.3.1): a class can have superclasses and no
          --  methods. Without one, the next declaration starts here (#189).
-         if Tok = Tok_Where then
-            Scan;
-         elsif Tok_Indent > Indent then
+         if Tok /= Tok_Where
+           and then Tok not in Tok_Semi | Tok_Right_Brace | Tok_End_Of_File
+         then
             Error ("missing 'where'");
-            while Tok_Indent > 1 loop
-               Scan;
-            end loop;
+            Skip_Declaration;
             return;
          end if;
 
@@ -263,9 +259,11 @@ package body Leander.Parser.Declarations is
                             Leander.Syntax.Bindings.Empty
                               (Leander.Core.Class_Context, Constraints);
          begin
-            while Tok_Indent > Indent loop
-               Leander.Parser.Bindings.Parse_Binding (Context, Bindings);
-            end loop;
+            if Tok = Tok_Where then
+               Scan;
+               Leander.Parser.Bindings.Parse_Binding_Block
+                 (Context, Bindings);
+            end if;
 
             Builder.Add_Bindings (Bindings.To_Core);
             Context.Environment.Type_Class (Builder.Get_Class);
@@ -544,8 +542,8 @@ package body Leander.Parser.Declarations is
          loop
             if not At_Constructor then
                Error ("expected constructor");
-               while Tok /= Tok_Vertical_Bar
-                 and then Tok_Indent > 1
+               while Tok not in Tok_Vertical_Bar | Tok_Semi
+                              | Tok_Right_Brace | Tok_End_Of_File
                loop
                   Scan;
                end loop;
@@ -554,15 +552,13 @@ package body Leander.Parser.Declarations is
                   Con_Name : constant String := Tok_Text;
                   Con_Args : Syntax_Type_Vectors.Vector;
                   Labels   : Name_Vectors.Vector;
-                  Indent   : constant Positive := Tok_Indent;
                begin
                   Scan;
                   if Tok = Tok_Left_Brace then
                      Parse_Fields (Con_Args, Labels);
                   else
-                     while Tok_Indent > Indent
-                       and then (Parser.Types.At_Atomic_Type
-                                 or else At_Strictness_Flag)
+                     while Parser.Types.At_Atomic_Type
+                       or else At_Strictness_Flag
                      loop
                         Skip_Strictness_Flag;
                         Con_Args.Append
@@ -816,8 +812,16 @@ package body Leander.Parser.Declarations is
       end Take_Selectors;
 
    begin
-      while At_Declaration loop
-         if Leander.Parser.Bindings.At_Binding then
+      loop
+         while Tok = Tok_Semi loop
+            Scan;
+         end loop;
+         exit when Tok in Tok_Right_Brace | Tok_End_Of_File;
+
+         if not At_Declaration then
+            Error ("expected a declaration");
+            Skip_Declaration;
+         elsif Leander.Parser.Bindings.At_Binding then
             Leander.Parser.Bindings.Parse_Binding (Context, Bindings);
          elsif Tok = Tok_Foreign then
             Scan;
@@ -826,24 +830,11 @@ package body Leander.Parser.Declarations is
                Parse_Foreign_Import (Context);
             else
                Error ("only foreign imports supported");
-               while Tok_Indent > 1 loop
-                  Scan;
-               end loop;
+               Skip_Declaration;
             end if;
          elsif Tok = Tok_Import then
             Error ("import declarations must precede other declarations");
-            --  Skip_Declaration advances only while the indent exceeds 1,
-            --  and an import sits at column 1, so it would not move at all
-            --  and At_Declaration would still be true: skip the line.
-            declare
-               Line : constant Natural := Tok_Line;
-            begin
-               while Tok /= Tok_End_Of_File
-                 and then Tok_Line = Line
-               loop
-                  Scan;
-               end loop;
-            end;
+            Skip_Declaration;
          elsif Tok in Tok_Infix | Tok_Infixl | Tok_Infixr then
             declare
                Assoc    : constant Expressions.Associativity_Type :=
@@ -878,7 +869,10 @@ package body Leander.Parser.Declarations is
                   Scan;
                   if not At_Operator then
                      Error ("operator expected");
-                     while Tok_Indent > 1 and then not At_Operator loop
+                     while Tok not in Tok_Semi | Tok_Right_Brace
+                                    | Tok_End_Of_File
+                       and then not At_Operator
+                     loop
                         Scan;
                      end loop;
                   end if;
@@ -901,6 +895,13 @@ package body Leander.Parser.Declarations is
          else
             Error ("only bindings are supported");
             Scan;
+            Skip_Declaration;
+         end if;
+
+         --  A declaration ends at the ";" or "}" that layout implies, or
+         --  that is written: anything before it was not parsed.
+         if Tok not in Tok_Semi | Tok_Right_Brace | Tok_End_Of_File then
+            Error ("unexpected text at the end of a declaration");
             Skip_Declaration;
          end if;
       end loop;
@@ -988,7 +989,6 @@ package body Leander.Parser.Declarations is
    procedure Parse_Instance_Declaration
      (Context : in out Parse_Context'Class)
    is
-      Indent : constant Positive := Tok_Indent;
    begin
       pragma Assert (Tok = Tok_Instance);
       Scan;
@@ -1023,9 +1023,10 @@ package body Leander.Parser.Declarations is
             --  2010, section 4.3.2): an instance can take every method
             --  from the class's defaults. Without one, the next
             --  declaration starts here (#189).
-            if Tok = Tok_Where then
-               Scan;
-            elsif Tok_Indent > Indent then
+            if Tok /= Tok_Where
+              and then Tok not in Tok_Semi | Tok_Right_Brace
+                                | Tok_End_Of_File
+            then
                Error ("missing 'where'");
                Skip_Declaration;
                return;
@@ -1036,9 +1037,11 @@ package body Leander.Parser.Declarations is
                                Leander.Syntax.Bindings.Empty
                                  (Leander.Core.Instance_Context, Constraint);
             begin
-               while Tok_Indent > Indent loop
-                  Leander.Parser.Bindings.Parse_Binding (Context, Bindings);
-               end loop;
+               if Tok = Tok_Where then
+                  Scan;
+                  Leander.Parser.Bindings.Parse_Binding_Block
+                    (Context, Bindings);
+               end if;
 
                --  Any method this instance omits falls back, at
                --  elaboration time, to the class's own generically
@@ -1063,9 +1066,7 @@ package body Leander.Parser.Declarations is
 
    procedure Skip_Declaration is
    begin
-      while Tok_Indent > 1 loop
-         Scan;
-      end loop;
+      Skip_Item;
    end Skip_Declaration;
 
 end Leander.Parser.Declarations;

@@ -31,8 +31,8 @@ package Leander.Parser.Lexer is
    --  a tab stop every 8 columns, which is what layout is measured in.
    --
    --  The last token is always Tok_End_Of_File, on the line after the
-   --  last one, with Column and Indent 0: the parser's layout loops all
-   --  have the shape "while Tok_Indent > N", and rely on it to stop.
+   --  last one, with Column and Indent 0. Layout is applied to these
+   --  tokens by Leander.Parser.Lexical.
 
    package Token_Vectors is
      new Ada.Containers.Vectors (Positive, Token_Info);
