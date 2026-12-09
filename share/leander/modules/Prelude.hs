@@ -887,13 +887,19 @@ instance Real Int where
 -- takes the divisor's sign, which makes it mod.  div rounds down, so it
 -- is what is left once mod is taken away, divided exactly.
 instance Integral Int where
-    quot = #primIntDiv
-    rem x y = x - y * #primIntDiv x y
-    mod = #primIntMod
-    div x y = #primIntDiv (x - #primIntMod x y) y
+    quot x y = if y == 0 then divZeroError else #primIntDiv x y
+    rem x y = if y == 0 then divZeroError else x - y * #primIntDiv x y
+    mod x y = if y == 0 then divZeroError else #primIntMod x y
+    div x y = if y == 0 then divZeroError
+              else #primIntDiv (x - #primIntMod x y) y
     quotRem x y = (quot x y, rem x y)
     divMod x y = (div x y, mod x y)
     toInteger = #primIntToInteger
+
+-- Dividing by zero is an error, as in GHC (#260).  The primitives do not
+-- check for it, so every Int division does, before calling them.
+divZeroError :: a
+divZeroError = error "divide by zero"
 
 even, odd :: Integral a => a -> Bool
 even n = rem n 2 == 0

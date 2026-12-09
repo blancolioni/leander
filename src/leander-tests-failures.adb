@@ -108,6 +108,11 @@ package body Leander.Tests.Failures is
         (Handle, "failure: error in IO",
          Handle.Try_Execute ("putStrLn (error ""stop"")"),
          Error_Call, "stop");
+      --  A program's mistake, not a fault in Leander (#260).
+      Check_Failure
+        (Handle, "failure: division by zero",
+         Handle.Try_Evaluate ("(1 :: Int) `div` 0"),
+         Error_Call, "divide by zero");
       Check_Failure
         (Handle, "failure: an equation that matches nothing",
          Handle.Try_Evaluate ("firstOf []"),
