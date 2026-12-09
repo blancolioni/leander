@@ -56,13 +56,25 @@ package body Leander.Source is
      (This    : Has_Source_Location'Class;
       Message : String)
    is
-      Where : constant Source_Location := This.Location;
    begin
-      if Where.File = 0 then
+      Error (This.Location, Message);
+   end Error;
+
+   -----------
+   -- Error --
+   -----------
+
+   procedure Error
+     (Location : Source_Location;
+      Message  : String)
+   is
+   begin
+      if Location.File = 0 then
          Leander.Errors.Report ("", 0, 0, Message);
       else
          Leander.Errors.Report
-           (Full_File_Name (Where), Where.Line, Where.Col, Message);
+           (Full_File_Name (Location), Location.Line, Location.Col,
+            Message);
       end if;
    end Error;
 

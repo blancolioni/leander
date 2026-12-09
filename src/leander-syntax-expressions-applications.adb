@@ -33,7 +33,11 @@ package body Leander.Syntax.Expressions.Applications is
                return Go (App.Left.all, App.Right.To_Pattern & Current_Args);
             end;
          else
-            raise Constraint_Error with "invalid pattern";
+            Leander.Source.Error
+              (Expr.Location,
+               "invalid pattern: only a constructor can be applied"
+               & " in a pattern");
+            return Leander.Syntax.Patterns.Wildcard (This.Location);
          end if;
       end Go;
 

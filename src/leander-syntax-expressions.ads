@@ -19,6 +19,9 @@ package Leander.Syntax.Expressions is
    function To_Pattern
      (This : Instance)
       return Leander.Syntax.Patterns.Reference;
+   --  The pattern This is written as. When it is not a valid pattern,
+   --  the error is reported at its location and the result is a
+   --  wildcard, so that the parse can go on (#237).
 
    function Negated_Literal
      (This : Instance)
@@ -134,11 +137,6 @@ private
       record
          null;
       end record;
-
-   function To_Pattern
-     (This : Instance)
-      return Leander.Syntax.Patterns.Reference
-   is (raise Constraint_Error with "invalid pattern");
 
    function Negated_Literal
      (This : Instance)

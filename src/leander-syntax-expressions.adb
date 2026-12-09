@@ -9,6 +9,19 @@ with Leander.Syntax.Expressions.Variables;
 
 package body Leander.Syntax.Expressions is
 
+   ----------------
+   -- To_Pattern --
+   ----------------
+
+   function To_Pattern
+     (This : Instance)
+      return Leander.Syntax.Patterns.Reference
+   is
+   begin
+      Leander.Source.Error (This.Location, "invalid pattern");
+      return Leander.Syntax.Patterns.Wildcard (This.Location);
+   end To_Pattern;
+
    ---------------
    -- Arguments --
    ---------------

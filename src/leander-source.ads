@@ -32,6 +32,12 @@ package Leander.Source is
      (This    : Has_Source_Location'Class;
       Message : String);
 
+   procedure Error
+     (Location : Source_Location;
+      Message  : String);
+   --  Report Message at Location, or with no position if Location is
+   --  No_Location.
+
 private
 
    type Source_File_Id is new Natural;
