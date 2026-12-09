@@ -1942,6 +1942,36 @@ package body Leander.Tests.Integration is
          "cpLambda", "K",
          Handle);
       Test_Module
+        ("module: a where on a case alternative sees its pattern",
+         Test_Root & "test_68_case_where.hs",
+         "cwPattern", "K",
+         Handle);
+      Test_Module
+        ("module: a where on a case alternative scopes over its guards",
+         Test_Root & "test_68_case_where.hs",
+         "cwGuards", "K",
+         Handle);
+      Test_Module
+        ("module: each case alternative has its own where",
+         Test_Root & "test_68_case_where.hs",
+         "cwSeveral", "K",
+         Handle);
+      Test_Module
+        ("module: a where inside explicit braces",
+         Test_Root & "test_68_case_where.hs",
+         "cwOneLine", "K",
+         Handle);
+      Test_Module
+        ("module: a function's where after its case",
+         Test_Root & "test_68_case_where.hs",
+         "cwFunction", "K",
+         Handle);
+      Test_Module
+        ("module: an alternative's where and the function's",
+         Test_Root & "test_68_case_where.hs",
+         "cwBoth", "K",
+         Handle);
+      Test_Module
         ("module: an as-pattern",
          Test_Root & "test_58_as_patterns.hs",
          "asFocused", "2",

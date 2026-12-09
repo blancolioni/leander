@@ -320,6 +320,14 @@ package body Leander.Parser.Lexical is
    procedure Close_Block is
    begin
       if Tok = Tok_Right_Brace then
+         --  An explicit "}" with an implicit block innermost belongs to
+         --  an enclosing explicit block, as in "{ n -> m where m = 1 }":
+         --  it cannot continue the implicit block, so that block closes
+         --  first (parse-error(t)), and the "}" is left for its own
+         --  block (#187).
+         if not Tok_Is_Virtual and then Close_Implicit_Block then
+            null;
+         end if;
          Scan;
       elsif Close_Implicit_Block then
          Scan;

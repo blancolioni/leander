@@ -39,7 +39,7 @@ Last checked against `f17c29c` (2026-10-09), by running each form through
 | Application | ✅ | |
 | Operator sections | 🟡 | Right sections `(op e)`, backtick sections `` (`div` 2) `` and bare `(op)` work. **Left sections `(e op)` fail to parse.** |
 | Unary negation | ✅ | `- e` is `negate e`, at the precedence of infix `-`: `- 2 * 3` is `negate (2 * 3)`. After an operator of precedence 6 or more it needs parentheses (`a * (- b)`), as section 10.6 has it. `(- e)` is a negation, not a section; the right section is `(subtract e)` (#205). |
-| `let` / `where` | 🟡 | Both work on bindings, including recursive local functions. `where` does **not** work on case alternatives (syntax error). |
+| `let` / `where` | ✅ | Both work on bindings, including recursive local functions, and `where` on a case alternative, where it scopes over the alternative's guards and sees its pattern's variables (section 3.13; #187). |
 | `if`/`then`/`else` | ✅ | |
 | `case` | 🟡 | Works, guards included. No `where` on alternatives. |
 | `do` notation | ✅ | Monad-generic desugar, including `let`. **No `MonadFail`**: a refutable bind that doesn't match is a hard error. |
@@ -220,4 +220,4 @@ These are wrong answers or crashes in forms that are otherwise supported.
 9. ~~**Module imports/exports** (multi-file programs).~~ Landed — see `share/leander/docs/modules.md`. Any module's `.skix` is read back, and imports its imports' values by name (#167).
 10. ~~**Input IO** (`getLine`/`getChar`).~~ Landed with lazy `getContents`/`interact` and file IO in #89.
 11. ~~**Real layout algorithm** (replace ad-hoc indent checks).~~ Landed in #191.
-12. ~~**Char/String literal patterns**~~ (#190), **left sections**, **`where` on case alternatives**, **instances with no `where`** — small polish items.
+12. ~~**Char/String literal patterns**~~ (#190), **left sections**, ~~**`where` on case alternatives**~~ (#187), **instances with no `where`** — small polish items.
