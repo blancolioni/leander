@@ -938,13 +938,32 @@ package body Leander.Parser is
       Expr    : String)
       return Leander.Syntax.Expressions.Reference
    is
+      Errors_Before : constant Natural := Leander.Errors.Error_Count;
+      Result        : Leander.Syntax.Expressions.Reference;
+      use type Leander.Syntax.Expressions.Reference;
    begin
       Open_String (Expr);
-      return Result : constant Leander.Syntax.Expressions.Reference :=
-        Leander.Parser.Expressions.Parse_Expression (Context)
-      do
-         Close;
-      end return;
+      begin
+         Result := Leander.Parser.Expressions.Parse_Expression (Context);
+      exception
+         when Parse_Error =>
+            --  Reported where it was found.
+            Result := null;
+         when others =>
+            Close;
+            raise;
+      end;
+      Close;
+
+      --  An expression with an error in it is not compiled: what was
+      --  parsed around the error, such as a wildcard standing in for an
+      --  invalid pattern, is only there to let the parse go on (#237).
+      if Result = null
+        or else Leander.Errors.Error_Count /= Errors_Before
+      then
+         raise Leander.Compile_Error with "syntax error: " & Expr;
+      end if;
+      return Result;
    end Parse_Expression;
 
    -------------
