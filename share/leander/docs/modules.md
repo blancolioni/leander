@@ -472,6 +472,8 @@ key, `Prelude.>>=`, `Prelude.concatMap`, `Prelude.True` and so on, which
 every importer holds whatever its Prelude import says (#222). So a module
 that declares its own `>>=`, or imports the Prelude only qualified, still
 gets the Prelude's `>>=` in a `do`. Haskell 2010 asks for this.
+`runIO` is held this way only: the Prelude withholds it, so no source can
+name it, but every importer holds `Prelude.runIO` for the driver (#256).
 `Leander.Prelude_Names.Key` makes the key; it is the bare name while the
 Prelude itself is compiled, since the Prelude's own names are not yet
 prefixed then. The module being compiled is recorded by `Parse_Module`

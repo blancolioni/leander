@@ -14,7 +14,7 @@ module Prelude
     otherwise, print, product, putChar, putStr, putStrLn,
     read, readFile, readIO, readLn, readParen, reads, realToFrac,
     repeat,
-    replicate, reverse, runIO, scanl, scanl1, scanr, scanr1, seq,
+    replicate, reverse, scanl, scanl1, scanr, scanr1, seq,
     sequence, sequence_, showChar, showParen, showString, shows, snd,
     span, splitAt, subtract, sum, tail, take, takeWhile, uncurry,
     unlines, until, unwords, unzip, unzip3, userError, words, writeFile,

@@ -15,6 +15,7 @@ with Leander.Core.Tyvars;
 with Leander.Environment.Prelude;
 with Leander.Errors;
 with Leander.Names.Maps;
+with Leander.Prelude_Names;
 with Leander.Source;
 
 package body Leander.Environment is
@@ -2358,6 +2359,14 @@ package body Leander.Environment is
             Key  : constant String := Canonical (Bare);
          begin
             if not Passes (Bare, Value_Names) then
+               --  Withheld, but generated code refers to it by its key,
+               --  which no source can name: it is held under that alone.
+               if Key = "Prelude." & Bare
+                 and then Leander.Prelude_Names.Generated_Only (Bare)
+               then
+                  Imported.Insert (Key, Scheme);
+                  Any := True;
+               end if;
                return;
             end if;
 

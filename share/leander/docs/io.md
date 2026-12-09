@@ -123,6 +123,11 @@ runIO a = case unIO a 1 of
 `ioFailure` is `error` marked as an uncaught `IOError`, so that a host
 can tell the two apart (see below).
 
+`runIO` is what Haskell calls `unsafePerformIO`, so the Prelude does
+not export it (#256): no module can name it, and only the code the
+driver generates for a statement reaches it, by its canonical key
+`Prelude.runIO`. A host runs an action with `Execute` or `Try_Execute`.
+
 This:
 
 1. Applies the action's function to `1` as the initial world token
