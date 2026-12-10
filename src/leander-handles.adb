@@ -20,6 +20,7 @@ with Leander.Core.Type_Env;
 with Leander.Core.Type_Instances;
 with Leander.Core.Type_Instances.Serialize;
 with Leander.Core.Types;
+with Leander.Core.Tyvars;
 with Leander.Data_Types;
 with Leander.Data_Types.Serialize;
 with Leander.Environment.Prelude;
@@ -174,7 +175,7 @@ package body Leander.Handles is
             Leander.Core.Inference.Defaulting.Default_Ambiguous
               (Result, Result.Current_Predicates, Keep => []);
             Leander.Core.Inference.Defaulting.Check_Instances
-              (Result, Result.Current_Predicates);
+              (Result, Result.Current_Predicates, Keep => []);
          end if;
          --  Nothing is installed for an expression that failed, so there
          --  is nothing for the machine to run: the caller has to be told,
@@ -704,12 +705,16 @@ package body Leander.Handles is
          --  Whatever the expression's type does not mention is ambiguous,
          --  and is defaulted: print 3, show (1 + 2) (#82).
          if Result.OK then
-            Leander.Core.Inference.Defaulting.Default_Ambiguous
-              (Result, Result.Current_Predicates,
-               Keep => Result.Binding (Core).Apply
-                 (Result.Current_Substitution).Get_Tyvars);
-            Leander.Core.Inference.Defaulting.Check_Instances
-              (Result, Result.Current_Predicates);
+            declare
+               Keep : constant Leander.Core.Tyvars.Tyvar_Array :=
+                        Result.Binding (Core).Apply
+                          (Result.Current_Substitution).Get_Tyvars;
+            begin
+               Leander.Core.Inference.Defaulting.Default_Ambiguous
+                 (Result, Result.Current_Predicates, Keep);
+               Leander.Core.Inference.Defaulting.Check_Instances
+                 (Result, Result.Current_Predicates, Keep);
+            end;
          end if;
          if not Result.OK then
             return Result.Error_Message;

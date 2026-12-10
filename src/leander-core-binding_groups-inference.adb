@@ -113,14 +113,15 @@ package body Leander.Core.Binding_Groups.Inference is
                        Context.Current_Substitution;
             Raised : constant Core.Predicates.Predicate_Array :=
                        Context.Current_Predicates;
+            Keep   : constant Core.Tyvars.Tyvar_Array :=
+                       Core.Tyvars.Union
+                         (T.Apply (Now).Get_Tyvars,
+                          Start_Env.Apply (Now).all.Get_Tyvars);
          begin
             Core.Inference.Defaulting.Default_Ambiguous
-              (Context, Raised (Base + 1 .. Raised'Last),
-               Keep => Core.Tyvars.Union
-                 (T.Apply (Now).Get_Tyvars,
-                  Start_Env.Apply (Now).all.Get_Tyvars));
+              (Context, Raised (Base + 1 .. Raised'Last), Keep);
             Core.Inference.Defaulting.Check_Instances
-              (Context, Raised (Base + 1 .. Raised'Last),
+              (Context, Raised (Base + 1 .. Raised'Last), Keep,
                Binding => Explicit);
          end;
 
@@ -229,6 +230,34 @@ package body Leander.Core.Binding_Groups.Inference is
                                    T1)).Show);
                      end;
                         end if;
+               end;
+            end if;
+
+            --  The predicates over the signature's own type variables are
+            --  now the binding's dictionary parameters, or have been
+            --  reported: only the rest are the enclosing scope's, which
+            --  would otherwise see the generalised variables as ambiguous
+            --  (#158).  As for an implicit group, those are put back as
+            --  they were raised, still attached to later refinement.
+            if Context.Class_Environment /= null then
+               declare
+                  Raw  : constant Core.Predicates.Predicate_Array :=
+                           Context.Raw_Predicates;
+                  Kept : Core.Predicates.Predicate_Array
+                    (1 .. Raw'Last - Base);
+                  Last : Natural := 0;
+               begin
+                  for K in Base + 1 .. Raw'Last loop
+                     if Core.Tyvars.Intersection
+                       (Raw (K).Get_Type.Apply (Subst).all.Get_Tyvars,
+                        Gs)'Length = 0
+                     then
+                        Last := Last + 1;
+                        Kept (Last) := Raw (K);
+                     end if;
+                  end loop;
+                  Context.Drop_Predicates (Base + 1);
+                  Context.Save_Predicates (Kept (1 .. Last));
                end;
             end if;
 
@@ -343,6 +372,7 @@ package body Leander.Core.Binding_Groups.Inference is
                   Core.Inference.Defaulting.Check_Instances
                     (Context,
                      Raised (Base (Bs'First) + 1 .. Base (Bs'Last + 1)),
+                     Keep => Core.Tyvars.Union (New_Tyvars (Ts'First), Fs),
                      Binding => Bs (Bs'First));
                end if;
                return Context.Current_Predicates;
