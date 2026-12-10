@@ -388,15 +388,35 @@ package body Leander.Tests.Integration is
 
    procedure Test_Module_Reports
      (Label       : String;
-      Module_Path : String)
+      Module_Path : String;
+      Only        : String := "")
    is
       H : Leander.Handle := Leander.Create (256 * 1024);
    begin
       --  As Test_Module_Fails, but the module has to be rejected with a
       --  reported error: an exception on the way is a test error, not a
-      --  rejection.
+      --  rejection.  With Only, that error is the only one, and Only is
+      --  its image: where it is reported matters, and nothing else may
+      --  be blamed for it (#157).
       H.Load_Module (Module_Path);
-      Test (Label, Leander.Has_Errors (H.Diagnostics));
+      if Only = "" then
+         Test (Label, Leander.Has_Errors (H.Diagnostics));
+      else
+         declare
+            use Ada.Strings.Unbounded;
+            Found : Unbounded_String;
+         begin
+            for D of H.Diagnostics loop
+               if not D.Is_Warning then
+                  if Length (Found) > 0 then
+                     Append (Found, " | ");
+                  end if;
+                  Append (Found, Leander.Image (D));
+               end if;
+            end loop;
+            Test (Label, Only, To_String (Found));
+         end;
+      end if;
       H.Close;
    exception
       when E : others =>
@@ -3781,7 +3801,10 @@ package body Leander.Tests.Integration is
 
       Test_Module_Reports
         ("module: a missing instance is reported against its binding",
-         Test_Root & "test_49_missing_instance.hs");
+         Test_Root & "test_49_missing_instance.hs",
+         Only =>
+           "test_49_missing_instance.hs:11:22: no instance for "
+         & "Eq (NoEqHere,Char), needed by miThird");
 
       Test_Module_Reports
         ("module: an unknown escape is reported",
