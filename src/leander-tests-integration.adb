@@ -923,6 +923,17 @@ package body Leander.Tests.Integration is
       --  when the program is linked (issue #76).
       Test_Rejected ("show map", Handle);
       Test_Rejected ("length (show [id])", Handle);
+      --  A type variable no default resolves is ambiguous (#158): Ord on
+      --  the Left type nothing fixes, and read's result that only show
+      --  consumes.
+      Test_Rejected ("compare (Right 2) (Right 1)", Handle);
+      Test_Rejected ("show (read ""1"")", Handle);
+      Test_Rejected ("let { f x = show (read x) } in f ""1""", Handle);
+      --  Still defaulted where a numeric class constrains it, and kept
+      --  where the binding's type mentions it.
+      Test_Eval ("compare (Just 2) (Just 1) == GT", "Bool", "K", Handle);
+      Test_Eval ("let { f x = length (show x) } in f 33", "Int", "2",
+                 Handle);
       Test_Rejected ("let { g :: a -> a; g x = True } in 1", Handle);
       --  Not a pattern: reported, not raised, and nothing is run (#237).
       Test_Rejected ("let { f (g x) = x } in f 3", Handle);
@@ -3536,6 +3547,12 @@ package body Leander.Tests.Integration is
       Test_Module_Fails
         ("module: Prelude.runIO is not exported",
          Modules_Root & "bad/BadRunIOQualified.hs");
+
+      --  A type variable defaulting cannot resolve is an error, not a
+      --  dictionary missing at link time (#158).
+      Test_Module_Fails
+        ("module: an ambiguous type variable is reported",
+         Modules_Root & "bad/BadAmbiguous.hs");
 
       --  Either has no MonadFail instance (#180).
       Test_Module_Fails

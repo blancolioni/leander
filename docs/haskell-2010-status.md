@@ -96,7 +96,7 @@ Last checked against `f17c29c` (2026-10-09), by running each form through
 | Polymorphic recursion | 🟡 | Only for signature-annotated bindings. |
 | Monomorphism restriction | ❌ | Implicit bindings always generalized. |
 | Type defaulting (numeric) | 🟡 | The Report's rules (section 4.3.4), trying `Int` then `Rational`, in place of `(Integer, Double)` until there are such types (#86, #85). No `default` declaration yet. |
-| Ambiguity detection | 🟡 | A constraint nothing can satisfy is reported against the binding that needs it, whether or not type variables are left: `Show (a -> b)` from `show map`, `Num Bool` from `1 + True` (#76). An ambiguous type variable whose constraints could be satisfied but are not defaulted (`Ord a` alone, as in `compare (Right 2) (Right 1)`) is still not reported, and fails at link time (#158). |
+| Ambiguity detection | ✅ | A constraint nothing can satisfy is reported against the binding that needs it, whether or not type variables are left: `Show (a -> b)` from `show map`, `Num Bool` from `1 + True` (#76). So is an ambiguous type variable that defaulting cannot resolve, such as `Ord a` alone in `compare (Right 2) (Right 1)`, or `Read a, Show a` in `show (read s)` (section 4.3.4; #158). |
 | Higher-rank types | ❌ | (Correctly — not H2010.) |
 
 ## Type classes
@@ -214,7 +214,7 @@ These are wrong answers or crashes in forms that are otherwise supported.
 
 ### Tier 3 — correctness cliffs (bigger, sequence together)
 
-7. **Real numeric literals: `Float`/`Double`.** Integer literals are overloaded and defaulted (#82), but floats still silently truncate to `Int`. Insert `fromRational` at floating literal sites (`Fractional`, `Integral`, `Real`, `RealFrac` and `Rational` landed in #192), add `Floating` and `RealFloat`, and add machine float support — this ties directly to **ADR 0001** (object representation / NaN-boxing). Extend **type defaulting** to the Report's `(Integer, Double)` add the `default` declaration, and reject an ambiguous type that defaulting cannot resolve (**ambiguity detection** is still absent).
+7. **Real numeric literals: `Float`/`Double`.** Integer literals are overloaded and defaulted (#82), but floats still silently truncate to `Int`. Insert `fromRational` at floating literal sites (`Fractional`, `Integral`, `Real`, `RealFrac` and `Rational` landed in #192), add `Floating` and `RealFloat`, and add machine float support — this ties directly to **ADR 0001** (object representation / NaN-boxing). Extend **type defaulting** to the Report's `(Integer, Double)` and add the `default` declaration. An ambiguous type that defaulting cannot resolve is already rejected (#158).
 8. **Enforce signature generality** (stop discarding the inferred-vs-declared check).
 
 ### Tier 4 — breadth when needed

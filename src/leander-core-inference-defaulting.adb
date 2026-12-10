@@ -215,17 +215,23 @@ package body Leander.Core.Inference.Defaulting is
    procedure Check_Instances
      (Context    : in out Inference_Context'Class;
       Predicates : Leander.Core.Predicates.Predicate_Array;
+      Keep       : Leander.Core.Tyvars.Tyvar_Array;
       Binding    : Leander.Core.Bindings.Reference := null)
    is
       use type Leander.Core.Bindings.Reference;
 
-      procedure Report (Constraint : String);
+      procedure Report
+        (Constraint : String;
+         Problem    : String := "no instance for ");
 
       ------------
       -- Report --
       ------------
 
-      procedure Report (Constraint : String) is
+      procedure Report
+        (Constraint : String;
+         Problem    : String := "no instance for ")
+      is
 
          function Bracketed (S : String) return String;
          --  "Show a -> b" as "Show (a -> b)": a compound type in
@@ -282,7 +288,7 @@ package body Leander.Core.Inference.Defaulting is
             --  An expression on its own, as Compile has: fail the context,
             --  which Compile reports, rather than noting an error against
             --  the module state that a later load would see.
-            Context.Error ("no instance for " & Constraint_Image);
+            Context.Error (Problem & Constraint_Image);
             return;
          else
             declare
@@ -292,7 +298,7 @@ package body Leander.Core.Inference.Defaulting is
                --  The binding an expression signature makes has a name
                --  the source never wrote (#196).
                Alts (Alts'First).Expression.Error
-                 ("no instance for " & Constraint_Image
+                 (Problem & Constraint_Image
                   & (if Leander.Names.Is_Generated (To_String (Binding.Name))
                      then ""
                      else ", needed by " & To_String (Binding.Name)));
@@ -374,6 +380,38 @@ package body Leander.Core.Inference.Defaulting is
                   end if;
                end;
             end if;
+         end;
+      end loop;
+
+      --  Every predicate can be satisfied, so each reduces to
+      --  head-normal form.  A type variable still left in one, outside
+      --  Keep, is one defaulting could not resolve, and nothing else ever
+      --  will: the program is ambiguous (Haskell 2010, section 4.3.4;
+      --  #158).  Its dictionary would otherwise be missing at link time.
+      for P of Predicates loop
+         declare
+            use type Leander.Core.Tyvars.Tyvar_Array;
+            Q : constant Leander.Core.Predicates.Instance :=
+                  Leander.Core.Predicates.Predicate
+                    (P.Class_Id,
+                     Leander.Core.Types.Reference
+                       (P.Get_Type.Apply (Context.Current_Substitution)));
+         begin
+            for R of Context.Class_Environment.To_Head_Normal_Form (Q) loop
+               declare
+                  Ambiguous : constant Leander.Core.Tyvars.Tyvar_Array :=
+                                R.Get_Type.Get_Tyvars / Keep;
+               begin
+                  if Ambiguous'Length > 0 then
+                     Report
+                       (R.Show,
+                        Problem =>
+                          "ambiguous type variable "
+                        & Ambiguous (Ambiguous'First).Show & " in ");
+                     return;
+                  end if;
+               end;
+            end loop;
          end;
       end loop;
    end Check_Instances;

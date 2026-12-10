@@ -21,6 +21,7 @@ package Leander.Core.Inference.Defaulting is
    procedure Check_Instances
      (Context    : in out Inference_Context'Class;
       Predicates : Leander.Core.Predicates.Predicate_Array;
+      Keep       : Leander.Core.Tyvars.Tyvar_Array;
       Binding    : Leander.Core.Bindings.Reference := null);
    --  Report the first of Predicates that nothing can ever satisfy: one
    --  with no type variable left and no instance, such as Num Bool from
@@ -28,7 +29,10 @@ package Leander.Core.Inference.Defaulting is
    --  matches, such as Show (a -> b) from show map (#76).  It is reported
    --  against Binding, the binding whose inference raised it, when there
    --  is one, and Context rejects the program: inference itself is still
-   --  sound, so later bindings are not blamed for it (#157).  Without the
-   --  classes to ask, nothing is checked.
+   --  sound, so later bindings are not blamed for it (#157).  When every
+   --  predicate can be satisfied, the first one that, reduced, still
+   --  constrains a type variable outside Keep is reported as ambiguous:
+   --  defaulting, run first with the same Keep, could not resolve it
+   --  (#158).  Without the classes to ask, nothing is checked.
 
 end Leander.Core.Inference.Defaulting;
