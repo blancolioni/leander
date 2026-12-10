@@ -3256,6 +3256,18 @@ package body Leander.Tests.Integration is
          "qualCircleArea", "27",
          Handle);
 
+      --  A class named by a qualified name in a context (#209).
+      Test_Module
+        ("module: qualified classes in a signature's context",
+         Modules_Root & "QualifiedClassContext.hs",
+         "qccBool", "17",
+         Handle);
+      Test_Module
+        ("module: qualified classes in an instance's context",
+         Modules_Root & "QualifiedClassContext.hs",
+         "qccInstances", "K",
+         Handle);
+
       --  A module's own declaration wins over an import of the same
       --  name, and the imported one is still reachable by qualifier --
       --  the two are under different keys once the import has renamed

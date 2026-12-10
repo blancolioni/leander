@@ -1,4 +1,5 @@
 with Ada.Containers.Doubly_Linked_Lists;
+with Ada.Strings.Unbounded;
 
 with Leander.Core.Kinds;
 with Leander.Core.Types;
@@ -208,6 +209,91 @@ package body Leander.Parser.Types is
 
    end Parse_Atomic_Type;
 
+   -----------------
+   -- Class_Ahead --
+   -----------------
+
+   function Class_Ahead
+     (Context : Parse_Context'Class;
+      Start   : Natural)
+      return Natural
+   is
+      use type Leander.Scopes.Reference;
+      use Ada.Strings.Unbounded;
+
+      function Tok_At (Ahead : Natural) return Token
+      is (if Ahead = 0 then Tok else Next_Tok (Ahead));
+
+      function Name_At (Ahead : Natural) return Boolean
+      is (Tok_At (Ahead) = Tok_Identifier
+          and then Is_Alphanumeric_Identifier (Tok_Text (Ahead)));
+
+      Name     : Unbounded_String;
+      Position : Natural := Start;
+   begin
+      loop
+         if not Name_At (Position)
+           or else not Is_Constructor (Tok_Text (Position))
+         then
+            return 0;
+         end if;
+         Append (Name, String'(Tok_Text (Position)));
+         Position := Position + 1;
+         exit when Tok_At (Position) /= Tok_Identifier
+           or else Tok_Text (Position) /= ".";
+         Append (Name, String'("."));
+         Position := Position + 1;
+      end loop;
+
+      if not Name_At (Position)
+        or else Is_Constructor (Tok_Text (Position))
+      then
+         return 0;
+      elsif Leander.Scopes.Is_Qualified (To_String (Name)) then
+         --  Asked quietly: a name that does not resolve is not a class,
+         --  and the context is read as a type instead.
+         if Context.Scope = null then
+            return 0;
+         end if;
+         declare
+            Key     : Unbounded_String;
+            Message : Unbounded_String;
+         begin
+            Context.Scope.Resolve
+              (To_String (Name), Leander.Scopes.Class_Space, Key, Message);
+            return (if Message = Null_Unbounded_String
+                    then Position + 1 - Start
+                    else 0);
+         end;
+      elsif Context.Environment.Exists
+              (Leander.Names.To_Leander_Name (To_String (Name)),
+               Leander.Environment.Class_Binding)
+      then
+         return Position + 1 - Start;
+      else
+         return 0;
+      end if;
+   end Class_Ahead;
+
+   ----------------
+   -- At_Context --
+   ----------------
+
+   function At_Context
+     (Context : Parse_Context'Class)
+      return Boolean
+   is
+      Length : constant Natural := Class_Ahead (Context, 0);
+   begin
+      return Tok = Tok_Left_Paren
+        or else (Length > 0
+                 and then Next_Tok (Length) = Tok_Double_Right_Arrow);
+   end At_Context;
+
+   ----------------------
+   -- Parse_Constraint --
+   ----------------------
+
    function Parse_Constraint
      (Context : Parse_Context'Class)
       return Leander.Core.Predicates.Predicate_Array
@@ -219,12 +305,7 @@ package body Leander.Parser.Types is
       Ps     : Predicate_Lists.List;
 
       function At_Predicate return Boolean
-      is (Tok = Tok_Identifier
-          and then At_Constructor
-          and then Context.Environment.Exists
-                     (Leander.Names.To_Leander_Name (Tok_Text),
-                      Leander.Environment.Class_Binding)
-          and then Next_Tok = Tok_Identifier);
+      is (Class_Ahead (Context, 0) > 0);
 
       function Parse_Predicate
         return Leander.Core.Predicates.Instance;
@@ -236,10 +317,40 @@ package body Leander.Parser.Types is
       function Parse_Predicate
         return Leander.Core.Predicates.Instance
       is
-         Loc : constant Source.Source_Location := Current_Source_Location
-           with Unreferenced;
-         Con : constant String := Scan_Identifier;
-         Var : constant String := Scan_Identifier;
+         Loc     : constant Source.Source_Location :=
+                     Current_Source_Location;
+         Written : constant String := Scan_Qualified_Name;
+         Key     : constant String :=
+                     (if Leander.Scopes.Is_Qualified (Written)
+                      then Context.Resolve
+                        (Written, Leander.Scopes.Class_Space, Loc)
+                      else Written);
+
+         function Class_Name return String;
+         --  The class's own name.  A predicate names its class by that,
+         --  not by the key a qualified name resolves to, as a type
+         --  expression names a type (#209).
+
+         ----------------
+         -- Class_Name --
+         ----------------
+
+         function Class_Name return String is
+         begin
+            if Leander.Scopes.Is_Qualified (Written)
+              and then Context.Environment.Exists
+                         (Leander.Names.To_Leander_Name (Key),
+                          Leander.Environment.Class_Binding)
+            then
+               return Core.To_String
+                 (Context.Environment.Get_Class (Core.To_Conid (Key)).Id);
+            else
+               return Key;
+            end if;
+         end Class_Name;
+
+         Con     : constant String := Class_Name;
+         Var     : constant String := Scan_Identifier;
       begin
          return Leander.Core.Predicates.Predicate
            (Con,
@@ -252,12 +363,7 @@ package body Leander.Parser.Types is
       if At_Predicate then
          Ps.Append (Parse_Predicate);
          Expect (Tok_Double_Right_Arrow, [Tok_Left_Paren, Tok_Identifier]);
-      elsif Tok = Tok_Left_Paren
-        and then Next_Tok = Tok_Identifier
-        and then Context.Environment.Exists
-                   (Leander.Names.To_Leander_Name (Tok_Text (1)),
-                    Leander.Environment.Class_Binding)
-      then
+      elsif Tok = Tok_Left_Paren and then Class_Ahead (Context, 1) > 0 then
          Scan;
          while At_Predicate loop
             Ps.Append (Parse_Predicate);
