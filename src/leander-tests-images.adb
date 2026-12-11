@@ -501,11 +501,12 @@ package body Leander.Tests.Images is
 
          --  Decoded by hand: what is under test is the payload itself.
          if BB.Get_U8 (Bytes, C) = Leander.Images.Version then
-            --  The source's content record (#167): its full name, then its
-            --  size and the digest of its contents; then the hash of it
-            --  and its imports, and the import declarations.
+            --  The source's content record (#167): its simple name, then
+            --  its size and the digest of its contents; then the hash of
+            --  it and its imports, and the import declarations.
             Recorded_Name :=
-              BB.Get_String (Bytes, C) = Ada.Directories.Full_Name (Source);
+              BB.Get_String (Bytes, C)
+                = Ada.Directories.Simple_Name (Source);
             declare
                Size   : constant Interfaces.Unsigned_64 :=
                           BB.Get_U64 (Bytes, C);
@@ -613,6 +614,9 @@ package body Leander.Tests.Images is
       Other  : constant String := "test_source_record_other.hs";
       Image  : constant String := "test_source_record.skix";
       Bare   : constant String := "test_source_record_bare.skix";
+      Moved_Dir : constant String := "test_source_record_moved";
+      Moved  : constant String :=
+                 Moved_Dir & "/test_source_record.hs";
       Module : constant String :=
                  "./share/leander/tests/integration/modules/Hidden.hs";
 
@@ -693,6 +697,17 @@ package body Leander.Tests.Images is
       Test ("source record: still, whatever the time it was written",
             Matches);
 
+      --  A directory of modules may move, or be compiled on one machine
+      --  and installed on another (rose#1560): a file of the same name and
+      --  contents somewhere else is the same source.
+      Ada.Directories.Create_Path (Moved_Dir);
+      Write_Text (Moved, "-- one");
+      Test ("source record: still, in another directory",
+            Matches (Moved));
+      Write_Text (Moved, "-- two");
+      Test ("source record: not after it changes there",
+            not Matches (Moved));
+
       --  An image with no meta payload at all, as Skit writes one with no
       --  annotations, records no source.
       declare
@@ -716,6 +731,10 @@ package body Leander.Tests.Images is
       Remove (Other);
       Remove (Image);
       Remove (Bare);
+      Remove (Moved);
+      if Ada.Directories.Exists (Moved_Dir) then
+         Ada.Directories.Delete_Directory (Moved_Dir);
+      end if;
    exception
       when E : others =>
          Error ("source record", Ada.Exceptions.Exception_Message (E));
