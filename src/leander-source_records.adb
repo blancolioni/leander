@@ -57,7 +57,7 @@ package body Leander.Source_Records is
    is
       W : Leander.Byte_Buffers.Writer;
    begin
-      W.Put_String (Ada.Directories.Full_Name (Source_Path));
+      W.Put_String (Ada.Directories.Simple_Name (Source_Path));
       W.Put_U64
         (Interfaces.Unsigned_64 (Ada.Directories.Size (Source_Path)));
       W.Put_U64 (Contents_Digest (Source_Path));

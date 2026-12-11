@@ -26,11 +26,13 @@ package Leander.Source_Records is
    function Content_Record
      (Source_Path : String)
       return Ada.Streams.Stream_Element_Array;
-   --  Source_Path's full name, size and the digest of its contents, as
-   --  bytes. Two records are equal for the same file with the same
-   --  contents, whenever it was written: an image records its source's
-   --  (#167), so a copied or checked-out file whose time has changed
-   --  still has its image.
+   --  Source_Path's simple name, size and the digest of its contents, as
+   --  bytes. Two records are equal for files of the same name and
+   --  contents, wherever and whenever they were written: an image records
+   --  its source's (#167), so a copied or checked-out file whose time has
+   --  changed still has its image, and so does a directory of modules
+   --  that has moved, or that was compiled on another machine and
+   --  installed (rose#1560).
 
    function Source_Record
      (Source_Path : String)
