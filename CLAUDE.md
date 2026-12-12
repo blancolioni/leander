@@ -45,7 +45,7 @@ String
   → Skit.Machine.Evaluate                                — SKI execution
 ```
 
-The public API for all of this is [src/leander-handles.ads](src/leander-handles.ads): `Handle.Load_Module`, `Handle.Evaluate`, `Handle.Infer_Type`. The driver at [src/leander-driver.adb](src/leander-driver.adb) is a thin wrapper around `Handles` and the test runner.
+The public API for all of this is [src/leander-handles.ads](src/leander-handles.ads): `Handle.Load_Module`, `Handle.Evaluate`, `Handle.Infer_Type`. The driver at [src/leander-driver.adb](src/leander-driver.adb) is a thin wrapper around [src/leander-run.ads](src/leander-run.ads), which evaluates an expression or runs a main without reading the command line, and the test runner.
 
 ## Type Class Compilation
 
