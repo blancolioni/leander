@@ -750,6 +750,20 @@ package body Leander.Handles is
          raise;
    end Infer_Type;
 
+   -------------------
+   -- Iterate_Names --
+   -------------------
+
+   procedure Iterate_Names
+     (This    : Instance'Class;
+      Process : not null access procedure (Name : String))
+   is
+   begin
+      for Name of This.Env.Value_Names loop
+         Process (Leander.Names.To_String (Name));
+      end loop;
+   end Iterate_Names;
+
    -----------------
    -- Load_Module --
    -----------------
