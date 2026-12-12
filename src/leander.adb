@@ -464,6 +464,18 @@ package body Leander is
       This.H.Report;
    end Report;
 
+   ----------------
+   -- Set_Timing --
+   ----------------
+
+   procedure Set_Timing
+     (This    : Handle'Class;
+      Enabled : Boolean)
+   is
+   begin
+      This.H.Set_Timing (Enabled);
+   end Set_Timing;
+
    ----------------------
    -- Set_Minimum_Free --
    ----------------------

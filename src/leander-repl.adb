@@ -9,11 +9,15 @@ package body Leander.Repl is
    -- Start --
    -----------
 
-   procedure Start (Core_Size : Natural) is
+   procedure Start
+     (Core_Size : Natural;
+      Timing    : Boolean)
+   is
       use Ada.Text_IO;
       Handle : Leander.Handle :=
                  Leander.Create (Core_Size);
    begin
+      Handle.Set_Timing (Timing);
       loop
          Put (Handle.Current_Environment & "> ");
          Flush;

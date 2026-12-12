@@ -75,6 +75,10 @@ package Leander.Handles is
       Percent : Natural)
      with Pre => Percent <= 100;
 
+   procedure Set_Timing
+     (This    : Instance'Class;
+      Enabled : Boolean);
+
    function Steps_Taken
      (This : Instance'Class)
       return Skit.Step_Count;
