@@ -832,6 +832,18 @@ package body Leander.Handles is
       This.Skit_Handle.Set_Minimum_Free (Percent);
    end Set_Minimum_Free;
 
+   ----------------
+   -- Set_Timing --
+   ----------------
+
+   procedure Set_Timing
+     (This    : Instance'Class;
+      Enabled : Boolean)
+   is
+   begin
+      This.Skit_Handle.Set_Timing (Enabled);
+   end Set_Timing;
+
    --------------------
    -- Set_Step_Limit --
    --------------------

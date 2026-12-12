@@ -212,8 +212,16 @@ package Leander is
    --  are now. The module must have been compiled (Load_Module's
    --  From_Source), not built from its own image.
 
+   procedure Set_Timing
+     (This    : Handle'Class;
+      Enabled : Boolean);
+   --  Whether evaluations and collections are timed, for Report. Off by
+   --  default: with it off, nothing reads the clock.
+
    procedure Report
      (This : Handle'Class);
+   --  Print the machine's statistics. The times are printed only when
+   --  timing is on.
 
    procedure Close (This : in out Handle'Class);
 

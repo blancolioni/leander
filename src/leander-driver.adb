@@ -74,6 +74,10 @@ begin
       declare
          H : Leander.Handle := Leander.Create (Core_Size);
       begin
+         --  Timing reads the clock on every evaluation, so it is on only
+         --  when the times will be printed.
+         H.Set_Timing (Command_Line.Report);
+
          --  A module that was reported as wrong is not run: its main may
          --  not even have been parsed (issue #113).
          if Leander.Has_Errors (H.Load (Command_Line.Main)) then
@@ -99,6 +103,6 @@ begin
             H.Close;
       end;
    else
-      Leander.Repl.Start (Core_Size);
+      Leander.Repl.Start (Core_Size, Timing => Command_Line.Report);
    end if;
 end Leander.Driver;
