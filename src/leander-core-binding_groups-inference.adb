@@ -37,9 +37,14 @@ package body Leander.Core.Binding_Groups.Inference is
          return String
       is (if Leander.Names.Is_Generated (To_String (Explicit.Name))
           then Explicit.Scheme.Show
+          elsif Leander.Names.Is_Export_Binding (To_String (Explicit.Name))
+          then "foreign export """
+               & Leander.Names.Export_Of_Binding (To_String (Explicit.Name))
+               & """ :: " & Explicit.Scheme.Show
           else To_String (Explicit.Name) & " :: " & Explicit.Scheme.Show);
       --  "f :: t", or just t for the binding an expression signature
-      --  "e :: t" makes, whose name the source never wrote (#196).
+      --  "e :: t" makes, whose name the source never wrote (#196), or the
+      --  export a foreign export's binding was made for (ADR 0004).
 
       ----------------
       -- Infer_Alts --
