@@ -43,6 +43,13 @@ package body Leander.Images is
       Env   : Leander.Environment.Reference);
    --  The export state and re-exports, from a meta payload.
 
+   procedure Decode_Foreign_Exports
+     (Bytes : Ada.Streams.Stream_Element_Array;
+      Env   : Leander.Environment.Reference);
+   --  Record in Env the foreign exports its image declares, each compiled
+   --  to the binding its declaration made (Leander.Names.Export_Binding),
+   --  which the image holds already wrapped.
+
    function To_String
      (Bytes : Ada.Streams.Stream_Element_Array)
       return String;
@@ -108,6 +115,8 @@ package body Leander.Images is
                end;
             elsif Has_Prefix (Export_Name, Synonym_Prefix) then
                Decode_Synonyms (Bytes, Env);
+            elsif Has_Prefix (Export_Name, Foreign_Export_Prefix) then
+               Decode_Foreign_Exports (Bytes, Env);
             else
                --  Exported under its link name; typed under its own.
                Env.Set_Scheme
@@ -263,6 +272,35 @@ package body Leander.Images is
          return "";
    end Cached_Image_Path;
 
+   ----------------------------
+   -- Decode_Foreign_Exports --
+   ----------------------------
+
+   procedure Decode_Foreign_Exports
+     (Bytes : Ada.Streams.Stream_Element_Array;
+      Env   : Leander.Environment.Reference)
+   is
+      package TS renames Leander.Core.Types.Serialize;
+      C     : BB.Offset := Bytes'First;
+      Count : constant Natural := BB.Get_U32 (Bytes, C);
+   begin
+      for I in 1 .. Count loop
+         declare
+            Name      : constant String := BB.Get_String (Bytes, C);
+            Signature : constant Leander.Core.Types.Reference :=
+                          TS.Get (Bytes, C);
+         begin
+            --  An image is read only with the imports it was written
+            --  with, which brought no export of this name; but if one
+            --  did, the first stands, as an import's does.
+            if not Env.Has_Foreign_Export (Name) then
+               Env.Foreign_Export
+                 (Name, Leander.Names.Export_Binding (Name), Signature);
+            end if;
+         end;
+      end loop;
+   end Decode_Foreign_Exports;
+
    ---------------------
    -- Decode_Synonyms --
    ---------------------
@@ -374,6 +412,41 @@ package body Leander.Images is
 
       return W.To_Bytes;
    end Encode_Meta;
+
+   ----------------------------
+   -- Encode_Foreign_Exports --
+   ----------------------------
+
+   function Encode_Foreign_Exports
+     (Env : Leander.Environment.Reference)
+      return Ada.Streams.Stream_Element_Array
+   is
+      package TS renames Leander.Core.Types.Serialize;
+      Names : constant Leander.Names.Name_Array := Env.Foreign_Export_Names;
+      Own   : Natural := 0;
+      W     : BB.Writer;
+   begin
+      for Name of Names loop
+         if Env.Foreign_Export_Module (Leander.Names.To_String (Name))
+           = Env.Name
+         then
+            Own := Own + 1;
+         end if;
+      end loop;
+
+      W.Put_U32 (Own);
+      for Name of Names loop
+         declare
+            Export : constant String := Leander.Names.To_String (Name);
+         begin
+            if Env.Foreign_Export_Module (Export) = Env.Name then
+               W.Put_String (Export);
+               TS.Put (W, Env.Foreign_Export_Type (Export));
+            end if;
+         end;
+      end loop;
+      return W.To_Bytes;
+   end Encode_Foreign_Exports;
 
    ---------------------
    -- Encode_Synonyms --
