@@ -4,7 +4,9 @@ private with Ada.Strings.Unbounded;
 private with Leander.Environment;
 with Leander.Errors;
 with Leander.IO;
+with Leander.Names;
 with Leander.Parser;
+with Leander.Values;
 with Skit;
 private with Skit.Handles;
 
@@ -194,6 +196,42 @@ package Leander.Handles is
      (This      : in out Instance'Class;
       Name      : String;
       Evaluator : Skit.Primitive_Evaluator_Interface'Class);
+
+   Argument_Error : exception renames Leander.Values.Argument_Error;
+   --  Raised by Call_Export when the arguments don't match the export's
+   --  type: a mistake in the host, not a failure of the program.
+
+   function Has_Export
+     (This : Instance'Class;
+      Name : String)
+      return Boolean;
+
+   function Export_Names
+     (This : Instance'Class)
+      return Leander.Names.Name_Array;
+   --  Every foreign export of the handle's module, its imports' included.
+
+   function Export_Has_Type
+     (This     : in out Instance'Class;
+      Name     : String;
+      Expected : String)
+      return Boolean
+     with Pre => This.Has_Export (Name);
+   --  Whether the export Name has the type Expected, written as in
+   --  Haskell and read in the handle's module, so that its synonyms are
+   --  the module's. Raises Compile_Error if Expected is not a type, and
+   --  reports why to the handle's diagnostics.
+
+   function Call_Export
+     (This      : in out Instance'Class;
+      Name      : String;
+      Arguments : Leander.Values.Value_Array)
+      return Leander.Values.Value
+     with Pre => This.Has_Export (Name);
+   --  Apply the export Name to Arguments, evaluate it once, and read the
+   --  result back (ADR 0004, section 4). Raises Argument_Error, and runs
+   --  nothing, if Arguments don't match the export's type; otherwise fails
+   --  as Evaluate does, leaving the stack as it was.
 
    procedure Evaluate_Export
      (This      : in out Instance'Class;

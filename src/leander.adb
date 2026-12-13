@@ -1,5 +1,3 @@
-with Ada.Exceptions;
-with Ada.Finalization;
 with Ada.Strings.Fixed;
 with Ada.Unchecked_Deallocation;
 
@@ -7,21 +5,6 @@ with Leander.Errors;
 with Leander.Handles;
 
 package body Leander is
-
-   type Collection (H : Handle_Reference) is
-     new Ada.Finalization.Limited_Controlled with null record;
-   --  While one exists, what is reported is collected for H's
-   --  Diagnostics. Each operation declares one first, so that it covers
-   --  all of the operation, however it ends.
-
-   overriding procedure Initialize (This : in out Collection);
-   overriding procedure Finalize (This : in out Collection);
-
-   function Failure_Of
-     (This       : Handle'Class;
-      Occurrence : Ada.Exceptions.Exception_Occurrence)
-      return Outcome;
-   --  What a failed evaluation raised, as a failure.
 
    function Position_Of
      (Message : String)
