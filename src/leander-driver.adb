@@ -1,7 +1,9 @@
 with Ada.Command_Line;
 with Ada.Directories;
+with Ada.Exceptions;
 with Ada.Text_IO;
 
+with Leander.Bindings;
 with Leander.Command_Line;
 with Leander.Images;
 with Leander.Parser;
@@ -53,6 +55,20 @@ begin
          H.Dump_Module (Image_Path, Source_Path, H.Current_Environment);
          Ada.Text_IO.Put_Line ("Wrote " & Image_Path);
          H.Close;
+      end;
+   elsif Command_Line.Ada_Binding /= "" then
+      begin
+         Leander.Bindings.Write
+           (Source_Path  => Command_Line.Ada_Binding,
+            Package_Name => Command_Line.Package_Name,
+            Directory    => Command_Line.Output_Directory,
+            Core_Size    => Core_Size);
+      exception
+         when E : Leander.Bindings.Binding_Error =>
+            Ada.Text_IO.Put_Line
+              (Ada.Text_IO.Standard_Error,
+               "leander: " & Ada.Exceptions.Exception_Message (E));
+            Ada.Command_Line.Set_Exit_Status (Ada.Command_Line.Failure);
       end;
    elsif Command_Line.Main /= "" then
       if not Leander.Run.Run_Main

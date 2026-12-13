@@ -144,9 +144,10 @@ No call parses, infers or compiles anything, and none installs a term.
 package of typed subprograms over `Leander.Calls`.
 
 A specification is an ordinary Haskell module of type synonyms. Each
-synonym for a function type, or for a type a host can exchange, names a
-*kind* of export the host calls, not a particular export. The other
-synonyms, such as `Place`, only help write them:
+synonym for a function type or an action names a *kind* of export the
+host calls, not a particular export. The other synonyms, such as `Place`,
+only help write them, and a tuple or a list type that one of them names is
+written in Ada under its name:
 
 ```haskell
 module Trellis.Host where
@@ -205,7 +206,10 @@ compiler checks the host's side of every call, `Find` checks the script's
 side once, and nothing is checked per call that can't already be known.
 
 The generated package uses only `Leander.Calls`, so a host can also write
-a binding by hand, or use `Leander.Calls` directly.
+a binding by hand, or use `Leander.Calls` directly. The generator writes
+what has a plain Ada type: a list of lists, a list of `()`, and a list or a
+tuple in a tuple are left to `Leander.Calls`, until a host needs them
+(share/leander/docs/host-bindings.md).
 
 **A script known when the host is built** can be the specification
 itself. For a host that builds in a fixed program, which nobody replaces,

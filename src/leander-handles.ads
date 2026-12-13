@@ -1,7 +1,7 @@
 private with Ada.Containers.Indefinite_Hashed_Maps;
 private with Ada.Strings.Hash;
 private with Ada.Strings.Unbounded;
-private with Leander.Environment;
+with Leander.Environment;
 with Leander.Errors;
 with Leander.IO;
 with Leander.Names;
@@ -201,6 +201,11 @@ package Leander.Handles is
    --  Raised by Call_Export when the arguments don't match the export's
    --  type: a mistake in the host, not a failure of the program.
 
+   function Environment
+     (This : Instance'Class)
+      return Leander.Environment.Reference;
+   --  The environment of the handle's module.
+
    function Has_Export
      (This : Instance'Class;
       Name : String)
@@ -328,6 +333,11 @@ private
      (This : Instance'Class)
       return Boolean
    is (This.Echo);
+
+   function Environment
+     (This : Instance'Class)
+      return Leander.Environment.Reference
+   is (This.Env);
 
    function Diagnostics
      (This : Instance'Class)

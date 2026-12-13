@@ -10,6 +10,7 @@ with Leander.Core.Types;
 with Leander.Core.Tyvars;
 with Leander.Data_Types;
 with Leander.Data_Types.Builder;
+with Leander.Host_Types;
 with Leander.Names;
 with Leander.Parser.Bindings;
 with Leander.Parser.Expressions;
@@ -1358,78 +1359,11 @@ package body Leander.Parser.Declarations is
    is
       use Leander.Core.Types;
 
-      function Name_Of (T : Reference) return String
-      is (Leander.Core.To_String (T.Constructor.Id));
-      --  The name of the type constructor T. The machine's types and the
-      --  Prelude's data types are named without their module.
-
-      function Is_Tuple (Name : String; Count : Natural) return Boolean
-      is (Count >= 2
-          and then Name'Length = Count + 1
-          and then Name (Name'First) = '('
-          and then Name (Name'Last) = ')'
-          and then (for all I in Name'First + 1 .. Name'Last - 1 =>
-                      Name (I) = ','));
-
       function Has_Variable (T : Reference) return Boolean
-      is (if T.Is_Constructor then False
-          elsif T.Is_Application
-          then Has_Variable (T.Left) or else Has_Variable (T.Right)
-          else True);
-
-      function Is_Host_Value (T : Reference) return Boolean;
-      --  Whether T is a type whose values a host builds and reads: Int,
-      --  Char, Bool, (), and lists and tuples of these.
-
-      function Is_Host_Result (T : Reference) return Boolean
-      is (Is_Host_Value (T)
-          or else (T.Is_Application
-                   and then T.Left.Is_Constructor
-                   and then Name_Of (T.Left) = "IO"
-                   and then Is_Host_Value (T.Right)));
-
-      function Is_Function (T : Reference) return Boolean
-      is (T.Is_Application
-          and then T.Left.Is_Application
-          and then T.Left.Left.Is_Constructor
-          and then Name_Of (T.Left.Left) = "(->)");
+        renames Leander.Host_Types.Has_Variable;
 
       function Is_Export_Type (T : Reference) return Boolean
-      is (if Is_Function (T)
-          then Is_Host_Value (T.Left.Right)
-               and then Is_Export_Type (T.Right)
-          else Is_Host_Result (T));
-      --  Arguments are values, and only the result can be an action.
-
-      -------------------
-      -- Is_Host_Value --
-      -------------------
-
-      function Is_Host_Value (T : Reference) return Boolean is
-      begin
-         if T.Is_Constructor then
-            return Name_Of (T) in "Int" | "Char" | "Bool" | "()";
-         elsif not T.Is_Application then
-            return False;
-         elsif T.Left.Is_Constructor and then Name_Of (T.Left) = "[]" then
-            return Is_Host_Value (T.Right);
-         end if;
-
-         declare
-            Cursor : Reference := T;
-            Count  : Natural := 0;
-         begin
-            while Cursor.Is_Application loop
-               if not Is_Host_Value (Cursor.Right) then
-                  return False;
-               end if;
-               Count := Count + 1;
-               Cursor := Cursor.Left;
-            end loop;
-            return Cursor.Is_Constructor
-              and then Is_Tuple (Name_Of (Cursor), Count);
-         end;
-      end Is_Host_Value;
+        renames Leander.Host_Types.Is_Export_Type;
 
    begin
       for Export of Exports loop
