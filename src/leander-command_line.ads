@@ -13,6 +13,18 @@ package Leander.Command_Line is
    function Main return String;
    function Precompile return String;
 
+   function Ada_Binding return String;
+   --  --ada-binding=PATH: write the Ada binding of the module at PATH
+   --  (ADR 0004, section 5).
+
+   function Package_Name return String;
+   --  --package=NAME: the binding's package, by default named after the
+   --  module.
+
+   function Output_Directory return String;
+   --  --output=DIR: the directory the binding is written to, by default
+   --  the current one.
+
    procedure Iterate_Include_Paths
      (Process : not null access procedure (Path : String));
    --  Call Process once per "-i DIR" / "--include=DIR" on the command

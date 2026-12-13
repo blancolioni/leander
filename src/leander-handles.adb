@@ -25,6 +25,7 @@ with Leander.Core.Tyvars;
 with Leander.Data_Types;
 with Leander.Data_Types.Serialize;
 with Leander.Environment.Prelude;
+with Leander.Host_Types;
 with Leander.Primitives;
 with Leander.Resources;
 with Leander.Syntax.Expressions;
@@ -675,50 +676,21 @@ package body Leander.Handles is
    --  once popped, and reading allocates nothing in the machine.
 
    function Type_Name (T : Leander.Core.Types.Reference) return String
-   is (if T.Is_Constructor
-       then Leander.Core.To_String (T.Constructor.Id)
-       else "");
+     renames Leander.Host_Types.Type_Name;
 
    function Is_Function (T : Leander.Core.Types.Reference) return Boolean
-   is (T.Is_Application
-       and then T.Left.Is_Application
-       and then Type_Name (T.Left.Left) = "(->)");
+     renames Leander.Host_Types.Is_Function;
 
    function Is_Action (T : Leander.Core.Types.Reference) return Boolean
-   is (T.Is_Application and then Type_Name (T.Left) = "IO");
+     renames Leander.Host_Types.Is_Action;
 
    function Is_List (T : Leander.Core.Types.Reference) return Boolean
-   is (T.Is_Application and then Type_Name (T.Left) = "[]");
-
-   function Tuple_Fields
-     (T : Leander.Core.Types.Reference)
-      return Leander.Core.Types.Type_Array;
-   --  The types of the fields of T, a tuple type.
-
-   ------------------
-   -- Tuple_Fields --
-   ------------------
+     renames Leander.Host_Types.Is_List;
 
    function Tuple_Fields
      (T : Leander.Core.Types.Reference)
       return Leander.Core.Types.Type_Array
-   is
-      use Leander.Core.Types;
-      Count  : Natural := 0;
-      Cursor : Type_Ref := T;
-   begin
-      while Cursor.Is_Application loop
-         Count := Count + 1;
-         Cursor := Cursor.Left;
-      end loop;
-      return Fields : Type_Array (1 .. Count) := [others => T] do
-         Cursor := T;
-         for I in reverse Fields'Range loop
-            Fields (I) := Cursor.Right;
-            Cursor := Cursor.Left;
-         end loop;
-      end return;
-   end Tuple_Fields;
+     renames Leander.Host_Types.Tuple_Fields;
 
    -----------------
    -- Call_Export --

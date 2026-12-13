@@ -149,7 +149,7 @@ Last checked against `f17c29c` (2026-10-09), by running each form through
 | `main :: IO ()` entry | ✅ | Driver runs `runIO main`. |
 | `IOError`/`ioError`/`userError`/`catch` | 🟡 | Haskell 98 Prelude style (#88): `catch` handles `IOError`s, not `error` or a failed match. An uncaught one is a runtime error. Only user errors exist until input primitives can fail. No `System.IO.Error` (`catchIOError`, `isUserError`, `ioeGetErrorString`). |
 | `foreign import` | 🟡 | `skit` backend only (internal primitives); not H2010 FFI (`ccall`). |
-| `foreign export` | 🟡 | `skit` only, for a host to call ([ADR 0004](adr/0004-foreign-exports-and-host-bindings.md), #278). A host finds them by name and type, and calls them with values, through `Leander.Calls`. |
+| `foreign export` | 🟡 | `skit` only, for a host to call ([ADR 0004](adr/0004-foreign-exports-and-host-bindings.md), #278). A host finds them by name and type, and calls them with values, through `Leander.Calls`, or through an Ada package `leander --ada-binding` writes from a specification of type synonyms or from a fixed program ([host bindings](../share/leander/docs/host-bindings.md)). |
 
 ## Numeric tower
 

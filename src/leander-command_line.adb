@@ -34,6 +34,15 @@ package body Leander.Command_Line is
    function Precompile return String
    is (WL.Command_Line.Find_Option ("precompile", ' '));
 
+   function Ada_Binding return String
+   is (WL.Command_Line.Find_Option ("ada-binding", ' '));
+
+   function Package_Name return String
+   is (WL.Command_Line.Find_Option ("package", ' '));
+
+   function Output_Directory return String
+   is (WL.Command_Line.Find_Option ("output", ' '));
+
    --------------------------
    -- Iterate_Include_Paths --
    --------------------------
