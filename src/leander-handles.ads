@@ -26,8 +26,9 @@ package Leander.Handles is
      (This    : Instance'Class;
       Process : not null access procedure (Name : String));
    --  Call Process with the name of each value the handle's module
-   --  binds, its own and what its imports brought in, in no particular
-   --  order: what a REPL completes a name from.
+   --  binds, its own and what its imports brought in, and each name it
+   --  declares, such as a type's or a class's, in no particular order,
+   --  and possibly more than once: what a REPL completes a name from.
 
    procedure Evaluate
      (This       : in out Instance'Class;

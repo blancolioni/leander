@@ -401,6 +401,27 @@ package body Leander.Tests.Images is
                   & "(2 + 3 * 4, * binds tighter)",
                   "14", H2.Evaluate ("2 + 3 * 4"));
 
+            --  A REPL completes names from what the module declares, which
+            --  an image gives without binding any values (#1578 in Rose).
+            declare
+               Found : Boolean := False;
+
+               procedure Note (Name : String);
+
+               ----------
+               -- Note --
+               ----------
+
+               procedure Note (Name : String) is
+               begin
+                  Found := Found or else Name = "filter";
+               end Note;
+
+            begin
+               H2.H.Iterate_Names (Note'Access);
+               Test ("Prelude.skix: its names can be completed", Found);
+            end;
+
             --  The scenario that motivated generic (dictionary-parameterized)
             --  default methods: a downstream module declares its own
             --  instance of a .skix-loaded class (Eq) and omits a method
