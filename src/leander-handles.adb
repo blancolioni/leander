@@ -644,6 +644,29 @@ package body Leander.Handles is
       This.Skit_Handle.Evaluate;
    end Evaluate;
 
+   ---------------------
+   -- Evaluate_Export --
+   ---------------------
+
+   procedure Evaluate_Export
+     (This      : in out Instance'Class;
+      Name      : String;
+      Arguments : Skit.Object_Array)
+   is
+   begin
+      if not This.Env.Has_Foreign_Export (Name) then
+         raise Constraint_Error with "no foreign export: " & Name;
+      end if;
+
+      This.Skit_Handle.Push
+        (This.Resolve (This.Env.Foreign_Export_Binding (Name)));
+      for Argument of Arguments loop
+         This.Skit_Handle.Push (Argument);
+         This.Skit_Handle.Apply;
+      end loop;
+      This.Skit_Handle.Evaluate;
+   end Evaluate_Export;
+
    --------------------
    -- Evaluate_Error --
    --------------------

@@ -1085,8 +1085,10 @@ package body Leander.Parser.Declarations is
          end if;
       end loop;
       Take_Selectors;
-      Context.Environment.Bindings (Bindings.To_Core);
+      --  Before the bindings: an export's type is on record before
+      --  anything can link its binding, which forces its result by it.
       Record_Exports (Context, Exports);
+      Context.Environment.Bindings (Bindings.To_Core);
 
    exception
       when Parse_Error =>
