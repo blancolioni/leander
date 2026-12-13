@@ -15,6 +15,7 @@ with Leander.Core.Types.Unification;
 with Leander.Core.Tyvars;
 with Leander.Environment.Prelude;
 with Leander.Errors;
+with Leander.Export_Wrappers;
 with Leander.Names.Maps;
 with Leander.Prelude_Names;
 with Leander.Source;
@@ -2708,6 +2709,32 @@ package body Leander.Environment is
                      --  outside the dictionary lambdas just added.
                      if Binding.Is_Explicit and then Binding.Is_Recursive then
                         Tree := Binding.Tie (Tree);
+                     end if;
+                     --  One of this module's foreign exports forces its
+                     --  result (ADR 0004, section 2).
+                     if Leander.Names.Is_Export_Binding (Local) then
+                        declare
+                           use type Ada.Strings.Unbounded.Unbounded_String;
+                           Export : constant String :=
+                                      Leander.Names.Export_Of_Binding (Local);
+                        begin
+                           if This.Foreign_Exports.Contains (Export)
+                             and then This.Foreign_Exports.Element (Export)
+                                        .Binding
+                                      = This.Canonical_Name (Local)
+                           then
+                              Tree := Leander.Calculus.Apply
+                                (Leander.Export_Wrappers.Wrapper
+                                   (This.Foreign_Exports.Element (Export)
+                                      .Signature,
+                                    Run_IO =>
+                                      (if Leander.Names.To_String (This.Name)
+                                            = "Prelude"
+                                       then "runIO"
+                                       else "Prelude.runIO")),
+                                 Tree);
+                           end if;
+                        end;
                      end if;
                      This.Values.Insert (L, Linked (Tree));
                      This.Linked.Include (Local);

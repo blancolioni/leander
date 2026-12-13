@@ -1,8 +1,12 @@
+with Ada.Exceptions;
 with Ada.Strings.Unbounded;
 
 with Leander.Environment;
 with Leander.Errors;
+with Leander.Handles;
+with Leander.IO;
 with Leander.Parser;
+with Skit;
 
 package body Leander.Tests.Foreign_Exports is
 
@@ -14,6 +18,26 @@ package body Leander.Tests.Foreign_Exports is
    procedure Test_Recorded;
    procedure Test_Imported;
    procedure Test_Rejected;
+   procedure Test_Forced;
+
+   type Recording_IO is new Leander.IO.Local_IO_Type with null record;
+   --  What a program writes to standard output goes to Recorded.
+
+   overriding procedure Put
+     (This       : in out Recording_IO;
+      File_Index : Natural;
+      Value      : Wide_Wide_Character);
+
+   Recorded : Unbounded_String;
+   Recorder : aliased Recording_IO;
+
+   function Call_Failure
+     (Handle    : Leander.Handle;
+      Name      : String;
+      Arguments : Skit.Object_Array := [])
+      return String;
+   --  Call the export Name with Arguments: "" if it succeeds, or the name
+   --  of the exception it fails with.
 
    procedure Check_Export
      (Env    : Leander.Environment.Reference;
@@ -29,6 +53,29 @@ package body Leander.Tests.Foreign_Exports is
       Expected : String);
    --  Loading Path reports Expected: each diagnostic imaged, joined with
    --  " | ".
+
+   ------------------
+   -- Call_Failure --
+   ------------------
+
+   function Call_Failure
+     (Handle    : Leander.Handle;
+      Name      : String;
+      Arguments : Skit.Object_Array := [])
+      return String
+   is
+   begin
+      Handle.H.Evaluate_Export (Name, Arguments);
+      declare
+         Result : constant String := Handle.H.Pop;
+         pragma Unreferenced (Result);
+      begin
+         return "";
+      end;
+   exception
+      when E : others =>
+         return Ada.Exceptions.Exception_Name (E);
+   end Call_Failure;
 
    ------------------
    -- Check_Export --
@@ -77,6 +124,23 @@ package body Leander.Tests.Foreign_Exports is
       Handle.Close;
    end Check_Diagnostics;
 
+   ---------
+   -- Put --
+   ---------
+
+   overriding procedure Put
+     (This       : in out Recording_IO;
+      File_Index : Natural;
+      Value      : Wide_Wide_Character)
+   is
+      pragma Unreferenced (This);
+   begin
+      if File_Index = Leander.IO.Standard_Output then
+         Append (Recorded,
+                 Character'Val (Wide_Wide_Character'Pos (Value) mod 256));
+      end if;
+   end Put;
+
    ---------------
    -- Run_Tests --
    ---------------
@@ -86,7 +150,49 @@ package body Leander.Tests.Foreign_Exports is
       Test_Recorded;
       Test_Imported;
       Test_Rejected;
+      Test_Forced;
    end Run_Tests;
+
+   -----------------
+   -- Test_Forced --
+   -----------------
+
+   procedure Test_Forced is
+      Handle : Leander.Handle := Leander.Create (256 * 1024);
+   begin
+      Handle.Set_Echo (False);
+      Test ("forced: a module of exports loads",
+            not Leander.Has_Errors
+              (Handle.Load (Modules_Root & "Forcing.hs")));
+      Handle.H.Set_IO (Recorder'Access);
+
+      Test ("forced: every element of a list",
+            "LEANDER.RUNTIME_ERROR", Call_Failure (Handle, "partial"));
+      Test ("forced: every field of a tuple",
+            "LEANDER.RUNTIME_ERROR", Call_Failure (Handle, "deep"));
+
+      Handle.Set_Step_Limit (100_000);
+      Test ("forced: an endless list, within the step limit",
+            "SKIT.STEP_LIMIT_EXCEEDED", Call_Failure (Handle, "endless"));
+      Handle.Set_Step_Limit (0);
+
+      Recorded := Null_Unbounded_String;
+      Test ("forced: an action is run", "", Call_Failure (Handle, "hello"));
+      Test ("forced: once", "hello" & ASCII.LF, To_String (Recorded));
+
+      Test ("forced: a function's result",
+            "", Call_Failure (Handle, "pairs", [Skit.To_Object (3)]));
+
+      Recorded := Null_Unbounded_String;
+      Handle.H.Evaluate_Export
+        ("answer", [Skit.To_Object (6), Skit.To_Object (7)]);
+      Test ("forced: an action's result", "42", Handle.H.Pop);
+      Test ("forced: and its effect",
+            "answering" & ASCII.LF, To_String (Recorded));
+
+      Handle.H.Set_IO (Leander.IO.Local_IO);
+      Handle.Close;
+   end Test_Forced;
 
    -------------------
    -- Test_Imported --

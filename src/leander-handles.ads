@@ -195,6 +195,20 @@ package Leander.Handles is
       Name      : String;
       Evaluator : Skit.Primitive_Evaluator_Interface'Class);
 
+   procedure Evaluate_Export
+     (This      : in out Instance'Class;
+      Name      : String;
+      Arguments : Skit.Object_Array);
+   --  Apply the binding of the foreign export Name to Arguments, and
+   --  evaluate it once, leaving the result on the stack: wholly evaluated,
+   --  because the binding forces it (ADR 0004). Arguments are not checked
+   --  against the export's type. Fails as Evaluate does, and raises
+   --  Constraint_Error if the module has no such export.
+   --
+   --  Linking the binding the first time can collect, so an argument that
+   --  is a cell rather than an immediate value has to be made after that:
+   --  for Leander.Calls (ADR 0004, step 4) and tests.
+
    procedure Send_Value
      (This   : in out Instance'Class;
       Index  : Slot_Index;
