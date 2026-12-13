@@ -46,8 +46,9 @@ package Leander.Parser is
    --  anywhere; the file base name only has to match the header's last
    --  component.
    --
-   --  A module with an image beside its source (Leander.Images.Image_Path)
-   --  is built from the image instead of compiled, if the image was
+   --  A module with an image beside its source (Leander.Images.Image_Path),
+   --  or else in the image cache (Leander.Images.Cached_Image_Path), is
+   --  built from the image instead of compiled, if the image was
    --  written for the source as it is now and for the modules it imports
    --  as they are now (Module_Hash). Its environment then holds what the
    --  module declares but no bindings: its values are in the image, for
@@ -64,6 +65,14 @@ package Leander.Parser is
    function Image_Of_Module (Name : String) return String;
    --  The image the loaded module Name was built from, or "" if it was
    --  compiled, or none is loaded.
+
+   procedure Iterate_Compiled_Modules
+     (Process : not null access procedure (Module, Source_Path : String));
+   --  Call Process for each loaded module that was compiled from its
+   --  source, rather than built from an image, and is up to date, with
+   --  the full name of its source: the modules whose images an image
+   --  cache doesn't have (Leander.Handles.Cache_Images). Process may load
+   --  modules.
 
    function Module_Hash
      (Source_Path : String;

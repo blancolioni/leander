@@ -3,6 +3,7 @@ with Ada.Directories;
 with Ada.Text_IO;
 
 with Leander.Command_Line;
+with Leander.Images;
 with Leander.Parser;
 with Leander.Repl;
 with Leander.Run;
@@ -18,6 +19,10 @@ begin
    --  keeps its own list rather than reading the command line itself,
    --  which is what lets the resolver be tested directly.
    Command_Line.Iterate_Include_Paths (Leander.Parser.Add_Include_Path'Access);
+
+   --  --image-cache=DIR keeps the images of compiled modules in DIR, and
+   --  builds modules from them later (rose#1571).
+   Leander.Images.Set_Cache_Directory (Command_Line.Image_Cache);
 
    if Command_Line.Version then
       Ada.Text_IO.Put_Line ("Leander " & Leander.Version.Version_String);

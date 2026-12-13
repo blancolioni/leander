@@ -454,16 +454,22 @@ package body Leander.Parser is
    -----------------
 
    function Identity_Of (Full : String) return String is
-      Bytes : constant Ada.Streams.Stream_Element_Array :=
-                Leander.Source_Records.Source_Record (Full);
-      Index : Natural := 0;
    begin
-      return Result : String (1 .. Bytes'Length) do
-         for B of Bytes loop
-            Index := Index + 1;
-            Result (Index) := Character'Val (B);
-         end loop;
-      end return;
+      --  Read inside the body, so that the handler below sees a source
+      --  that has gone: one raised while elaborating the declarations
+      --  would pass it by.
+      declare
+         Bytes : constant Ada.Streams.Stream_Element_Array :=
+                   Leander.Source_Records.Source_Record (Full);
+         Index : Natural := 0;
+      begin
+         return Result : String (1 .. Bytes'Length) do
+            for B of Bytes loop
+               Index := Index + 1;
+               Result (Index) := Character'Val (B);
+            end loop;
+         end return;
+      end;
    exception
       when others =>
          return "";
@@ -575,7 +581,9 @@ package body Leander.Parser is
          Module   : constant String := To_String (Name);
          Base     : constant String := Ada.Directories.Base_Name (Path);
          Identity : constant String := Identity_Of (Full);
-         Image    : constant String := Leander.Images.Image_Path (Full);
+         Beside   : constant String := Leander.Images.Image_Path (Full);
+         Image    : Ada.Strings.Unbounded.Unbounded_String;
+         --  The image Env was built from, if it was.
          From_Image : Boolean := False;
       begin
          if Module = "" then
@@ -612,10 +620,33 @@ package body Leander.Parser is
          --  already open. That nesting is safe: the lexer keeps its token
          --  state per open file.
          begin
+            --  The image beside the source first, as an installed module
+            --  has, then the image cache's (rose#1571).
             if not From_Source then
                Env := Leander.Parser.Modules.Load_Image
-                 (Context, Module, Full, Image,
+                 (Context, Module, Full, Beside,
                   From_Dir => Ada.Directories.Containing_Directory (Full));
+               if Env /= null then
+                  Image := To_Unbounded_String (Beside);
+               else
+                  declare
+                     Cached : constant String :=
+                                Leander.Images.Cached_Image_Path
+                                  (Module, Full);
+                  begin
+                     if Cached /= ""
+                       and then Ada.Directories.Exists (Cached)
+                     then
+                        Env := Leander.Parser.Modules.Load_Image
+                          (Context, Module, Full, Cached,
+                           From_Dir =>
+                             Ada.Directories.Containing_Directory (Full));
+                        if Env /= null then
+                           Image := To_Unbounded_String (Cached);
+                        end if;
+                     end if;
+                  end;
+               end if;
                From_Image := Env /= null;
             end if;
 
@@ -637,7 +668,7 @@ package body Leander.Parser is
 
          Loading_Modules.Exclude (Module);
          Remember (Module, Env, Context.Scope, Full, Identity,
-                   Image => (if From_Image then Image else ""));
+                   Image => To_String (Image));
          Close;
 
          --  A module built from its image has nothing to elaborate: its
@@ -773,6 +804,40 @@ package body Leander.Parser is
          return "";
       end if;
    end Image_Of_Module;
+
+   ------------------------------
+   -- Iterate_Compiled_Modules --
+   ------------------------------
+
+   procedure Iterate_Compiled_Modules
+     (Process : not null access procedure (Module, Source_Path : String))
+   is
+      package String_Vectors is
+        new Ada.Containers.Indefinite_Vectors (Positive, String);
+      Modules, Sources : String_Vectors.Vector;
+   begin
+      --  Collected first, as Process may load modules, which changes the
+      --  map.
+      for Position in Loaded_Module_Map.Iterate loop
+         declare
+            Item : constant Loaded_Module :=
+                     Loaded_Module_Maps.Element (Position);
+         begin
+            if Item.Env /= null
+              and then Item.Path /= ""
+              and then Ada.Strings.Unbounded.Length (Item.Image) = 0
+              and then Is_Current (Item)
+            then
+               Modules.Append (Loaded_Module_Maps.Key (Position));
+               Sources.Append (Item.Path);
+            end if;
+         end;
+      end loop;
+
+      for Index in 1 .. Modules.Last_Index loop
+         Process (Modules (Index), Sources (Index));
+      end loop;
+   end Iterate_Compiled_Modules;
 
    -------------------
    -- Imported_Hash --

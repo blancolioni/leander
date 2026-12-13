@@ -59,6 +59,10 @@ package body Leander.Run is
          return False;
       end if;
 
+      --  Before main runs, so that a main that fails still leaves the
+      --  images of what compiled.
+      H.Cache_Images;
+
       H.Execute ("main");
       if Report then
          H.Report;

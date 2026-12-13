@@ -174,8 +174,19 @@ environment, so it is saved and restored around each nested load.
 
 `--precompile M.hs` compiles M and writes `M.skix` beside it. That is a
 Skit image of M's values, with Leander's annotations carrying what M
-declares (`Leander.Images`). Nothing else writes an image, and none is
-committed.
+declares (`Leander.Images`). None is committed.
+
+An image cache is the other way to get images (rose#1571).
+`--image-cache=DIR` with `--main` keeps them in DIR, for a program
+whose modules sit where it can't or shouldn't write. `Run_Main` writes the
+image of each module it had to compile there before `main` runs
+(`Handle.Cache_Images`). An image in the cache is
+`DIR/<Module>/<digest>.skix`, the digest being that of the source's
+content record in 16 hex digits. So two sources of the same name in
+different directories, or a source before and after an edit, have an
+image each. The cache keeps the newest 8 images of each module, and
+deletes older ones when it writes another. `Load_Module` looks for an
+image beside the source first, then in the cache.
 
 `Load_Module` builds a module from its image instead of compiling it if
 both of these hold (#167):

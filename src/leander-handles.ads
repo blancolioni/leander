@@ -123,6 +123,12 @@ package Leander.Handles is
    --  with those imports (Leander.Parser.Load_Module). The module must
    --  have been compiled, not built from its own image.
 
+   procedure Cache_Images (This : in out Instance'Class);
+   --  Write each loaded module compiled from its source to the image
+   --  cache (Leander.Images.Cached_Image_Path), as Dump_Module does, and
+   --  prune the module's images there. Does nothing if there is no cache.
+   --  Raises nothing; the current environment is left as it was.
+
    function Image_Matches_Source
      (Image_Path  : String;
       Source_Path : String)

@@ -25,5 +25,10 @@ package Leander.Run is
    --  machine's statistics afterwards. False if the module doesn't compile, which has been
    --  reported, in which case main isn't run, or if running it failed,
    --  which is written to standard error.
+   --
+   --  With an image cache (Leander.Images.Set_Cache_Directory), the module
+   --  and those it imports are built from their images there when they
+   --  can be, and the images of those that had to be compiled are written
+   --  there before main runs.
 
 end Leander.Run;
