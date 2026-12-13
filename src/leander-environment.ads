@@ -167,6 +167,58 @@ package Leander.Environment is
       Signature    : Leander.Core.Types.Reference)
    is abstract;
 
+   --  A foreign export (ADR 0004): a name a host looks up, the binding of
+   --  This that it calls, and its type. The binding is compiled from the
+   --  declaration, which checks the entity against the type. A module's
+   --  exports include those of the modules it imports, and an export's
+   --  name is unique among them.
+
+   procedure Foreign_Export
+     (This      : in out Abstraction;
+      Name      : String;
+      Binding   : String;
+      Signature : Leander.Core.Types.Reference)
+   is abstract
+     with Pre'Class => not This.Has_Foreign_Export (Name);
+   --  Record that This offers the export Name, compiled to its own
+   --  binding Binding, of type Signature: monomorphic, and with its
+   --  synonyms expanded.
+
+   function Has_Foreign_Export
+     (This : Abstraction;
+      Name : String)
+      return Boolean
+      is abstract;
+
+   function Foreign_Export_Binding
+     (This : Abstraction;
+      Name : String)
+      return String
+      is abstract
+     with Pre'Class => This.Has_Foreign_Export (Name);
+   --  The key the machine links the export's binding under.
+
+   function Foreign_Export_Type
+     (This : Abstraction;
+      Name : String)
+      return Leander.Core.Types.Reference
+      is abstract
+     with Pre'Class => This.Has_Foreign_Export (Name);
+
+   function Foreign_Export_Module
+     (This : Abstraction;
+      Name : String)
+      return String
+      is abstract
+     with Pre'Class => This.Has_Foreign_Export (Name);
+   --  The module that declared the export.
+
+   function Foreign_Export_Names
+     (This : Abstraction)
+      return Leander.Names.Name_Array
+      is abstract;
+   --  Every export of This, its imports' included, in no particular order.
+
    procedure Set_Scheme
      (This   : in out Abstraction;
       Name   : String;

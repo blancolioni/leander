@@ -20,6 +20,24 @@ package Leander.Names is
 
    function Intersection (Left, Right : Name_Array) return Name_Array;
 
+   --  A foreign export (ADR 0004) is compiled as a binding of its own,
+   --  named for the export. The name has letters in it, so a module
+   --  prefixes it with its own name like any other, and angle brackets,
+   --  so no source can write it.
+
+   function Export_Binding (Export_Name : String) return String
+   is ("export<" & Export_Name & ">");
+
+   function Is_Export_Binding (Name : String) return Boolean
+   is (Name'Length > 8
+       and then Name (Name'First .. Name'First + 6) = "export<"
+       and then Name (Name'Last) = '>');
+   --  Whether Name, without a module prefix, is an export's binding.
+
+   function Export_Of_Binding (Name : String) return String
+   is (Name (Name'First + 7 .. Name'Last - 1))
+     with Pre => Is_Export_Binding (Name);
+
 private
 
    type Leander_Name is new Positive;

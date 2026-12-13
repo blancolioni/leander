@@ -2,6 +2,7 @@ with Ada.Containers.Doubly_Linked_Lists;
 with Ada.Containers.Indefinite_Hashed_Maps;
 with Ada.Containers.Indefinite_Hashed_Sets;
 with Ada.Strings.Hash;
+with Ada.Strings.Unbounded;
 with Leander.Core.Alts;
 with Leander.Core.Binding_Groups.Inference;
 with Leander.Core.Bindings;
@@ -68,6 +69,20 @@ package body Leander.Environment is
    package Import_Lists is
      new Ada.Containers.Doubly_Linked_Lists (Reference);
 
+   type Foreign_Export_Record is
+      record
+         Binding   : Ada.Strings.Unbounded.Unbounded_String;
+         Module    : Ada.Strings.Unbounded.Unbounded_String;
+         Signature : Leander.Core.Types.Reference;
+      end record;
+
+   package Foreign_Export_Maps is
+     new Ada.Containers.Indefinite_Hashed_Maps
+       (Key_Type        => String,
+        Element_Type    => Foreign_Export_Record,
+        Hash            => Ada.Strings.Hash,
+        Equivalent_Keys => "=");
+
    type Instance_Record is
       record
          Element    : Leander.Core.Type_Instances.Reference;
@@ -111,7 +126,10 @@ package body Leander.Environment is
          Reexports             : Key_Maps;
          Linked                : Name_Sets.Set;
          Synonyms              : String_Maps.Map;
+         Foreign_Exports       : Foreign_Export_Maps.Map;
       end record;
+      --  Foreign_Exports holds this module's foreign exports and those of
+      --  the modules it imports, by the name a host looks them up by.
       --  Origins maps a bare key an import inserted to the key its
       --  declaring module's importers hold it under, where they differ.
       --  Reexports maps each name the export list re-exports to the key
@@ -237,6 +255,42 @@ package body Leander.Environment is
       Name         : String;
       Foreign_Name : String;
       Signature    : Leander.Core.Types.Reference);
+
+   overriding procedure Foreign_Export
+     (This      : in out Instance;
+      Name      : String;
+      Binding   : String;
+      Signature : Leander.Core.Types.Reference);
+
+   overriding function Has_Foreign_Export
+     (This : Instance;
+      Name : String)
+      return Boolean
+   is (This.Foreign_Exports.Contains (Name));
+
+   overriding function Foreign_Export_Binding
+     (This : Instance;
+      Name : String)
+      return String
+   is (Ada.Strings.Unbounded.To_String
+         (This.Foreign_Exports.Element (Name).Binding));
+
+   overriding function Foreign_Export_Type
+     (This : Instance;
+      Name : String)
+      return Leander.Core.Types.Reference
+   is (This.Foreign_Exports.Element (Name).Signature);
+
+   overriding function Foreign_Export_Module
+     (This : Instance;
+      Name : String)
+      return String
+   is (Ada.Strings.Unbounded.To_String
+         (This.Foreign_Exports.Element (Name).Module));
+
+   overriding function Foreign_Export_Names
+     (This : Instance)
+      return Leander.Names.Name_Array;
 
    overriding procedure Set_Scheme
      (This   : in out Instance;
@@ -1981,6 +2035,48 @@ package body Leander.Environment is
    end Reaches;
 
    --------------------
+   -- Foreign_Export --
+   --------------------
+
+   overriding procedure Foreign_Export
+     (This      : in out Instance;
+      Name      : String;
+      Binding   : String;
+      Signature : Leander.Core.Types.Reference)
+   is
+      use Ada.Strings.Unbounded;
+   begin
+      This.Foreign_Exports.Insert
+        (Name,
+         Foreign_Export_Record'
+           (Binding   => To_Unbounded_String (This.Canonical_Name (Binding)),
+            Module    =>
+              To_Unbounded_String (Leander.Names.To_String (This.Name)),
+            Signature => Signature));
+   end Foreign_Export;
+
+   --------------------------
+   -- Foreign_Export_Names --
+   --------------------------
+
+   overriding function Foreign_Export_Names
+     (This : Instance)
+      return Leander.Names.Name_Array
+   is
+      Result : Leander.Names.Name_Array
+        (1 .. Natural (This.Foreign_Exports.Length));
+      Count  : Natural := 0;
+   begin
+      for Position in This.Foreign_Exports.Iterate loop
+         Count := Count + 1;
+         Result (Count) :=
+           Leander.Names.To_Leander_Name
+             (Foreign_Export_Maps.Key (Position));
+      end loop;
+      return Result;
+   end Foreign_Export_Names;
+
+   --------------------
    -- Foreign_Import --
    --------------------
 
@@ -2417,6 +2513,32 @@ package body Leander.Environment is
             This.Type_Env := This.Type_Env.Compose (Imported);
          end if;
       end;
+
+      --  Foreign exports pass whatever the import says: they are what a
+      --  host can call, not names a module writes (ADR 0004). The same
+      --  export reached twice, as through two modules that both import
+      --  its own, is one export; two of the same name are an error.
+      for Position in E.Foreign_Exports.Iterate loop
+         declare
+            use type Ada.Strings.Unbounded.Unbounded_String;
+            Name  : constant String := Foreign_Export_Maps.Key (Position);
+            Entry_Record : constant Foreign_Export_Record :=
+                             Foreign_Export_Maps.Element (Position);
+         begin
+            if not This.Foreign_Exports.Contains (Name) then
+               This.Foreign_Exports.Insert (Name, Entry_Record);
+            elsif This.Foreign_Exports.Element (Name).Binding
+              /= Entry_Record.Binding
+            then
+               Error ("foreign export """ & Name & """ is declared by both "
+                      & Ada.Strings.Unbounded.To_String
+                          (This.Foreign_Exports.Element (Name).Module)
+                      & " and "
+                      & Ada.Strings.Unbounded.To_String
+                          (Entry_Record.Module));
+            end if;
+         end;
+      end loop;
    end Import;
 
    ------------

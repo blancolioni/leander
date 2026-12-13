@@ -23,6 +23,7 @@ with Leander.Syntax.Classes;
 with Leander.Syntax.Deriving;
 with Leander.Syntax.Expressions;
 with Leander.Syntax.Patterns;
+with Leander.Syntax.Qualified_Types;
 with Leander.Syntax.Records;
 with Leander.Syntax.Types;
 
@@ -76,6 +77,38 @@ package body Leander.Parser.Declarations is
 
    procedure Parse_Foreign_Import
      (Context : Parse_Context'Class);
+
+   --  A foreign export (ADR 0004) is compiled as a binding of its own,
+   --  Leander.Names.Export_Binding, whose signature is the export's type
+   --  and whose body is the entity: inference then checks the entity
+   --  against the type as against any signature, and applies its
+   --  dictionaries.
+
+   type Pending_Export is
+      record
+         Location  : Leander.Source.Source_Location;
+         Name      : Leander.Names.Leander_Name;
+         Signature : Leander.Syntax.Qualified_Types.Reference;
+      end record;
+
+   package Pending_Export_Vectors is
+     new Ada.Containers.Vectors (Positive, Pending_Export);
+
+   procedure Parse_Foreign_Export
+     (Context  : Parse_Context'Class;
+      Location : Leander.Source.Source_Location;
+      Bindings : Leander.Syntax.Bindings.Reference;
+      Exports  : in out Pending_Export_Vectors.Vector);
+   --  After "foreign export": add the export's binding and signature to
+   --  Bindings, and the export to Exports, to be checked and recorded
+   --  once the module's declarations are all in (Record_Exports).
+
+   procedure Record_Exports
+     (Context : Parse_Context'Class;
+      Exports : Pending_Export_Vectors.Vector);
+   --  Check each export's type, now that every synonym the module
+   --  declares is known, and record the export in the module's
+   --  environment.
 
    procedure Parse_Type_Synonym_Declaration
      (Context : Parse_Context'Class);
@@ -930,6 +963,7 @@ package body Leander.Parser.Declarations is
                    Leander.Syntax.Bindings.Empty;
       Selectors_From : constant Positive :=
                          Natural (Pending_Selectors.Length) + 1;
+      Exports  : Pending_Export_Vectors.Vector;
 
       procedure Take_Selectors;
       --  Add the selectors of this module's labelled data types to its
@@ -961,14 +995,22 @@ package body Leander.Parser.Declarations is
          elsif Leander.Parser.Bindings.At_Binding then
             Leander.Parser.Bindings.Parse_Binding (Context, Bindings);
          elsif Tok = Tok_Foreign then
-            Scan;
-            if Tok = Tok_Import then
+            declare
+               Location : constant Leander.Source.Source_Location :=
+                            Current_Source_Location;
+            begin
                Scan;
-               Parse_Foreign_Import (Context);
-            else
-               Error ("only foreign imports supported");
-               Skip_Declaration;
-            end if;
+               if Tok = Tok_Import then
+                  Scan;
+                  Parse_Foreign_Import (Context);
+               elsif Tok = Tok_Identifier and then Tok_Text = "export" then
+                  Scan;
+                  Parse_Foreign_Export (Context, Location, Bindings, Exports);
+               else
+                  Error ("expected import or export after foreign");
+                  Skip_Declaration;
+               end if;
+            end;
          elsif Tok = Tok_Import then
             Error ("import declarations must precede other declarations");
             Skip_Declaration;
@@ -1044,6 +1086,7 @@ package body Leander.Parser.Declarations is
       end loop;
       Take_Selectors;
       Context.Environment.Bindings (Bindings.To_Core);
+      Record_Exports (Context, Exports);
 
    exception
       when Parse_Error =>
@@ -1067,6 +1110,100 @@ package body Leander.Parser.Declarations is
          end;
          raise;
    end Parse_Declarations;
+
+   --------------------------
+   -- Parse_Foreign_Export --
+   --------------------------
+
+   procedure Parse_Foreign_Export
+     (Context  : Parse_Context'Class;
+      Location : Leander.Source.Source_Location;
+      Bindings : Leander.Syntax.Bindings.Reference;
+      Exports  : in out Pending_Export_Vectors.Vector)
+   is
+
+      function Is_Export_Name (Name : String) return Boolean
+      is (Name'Length > 0
+          and then Name (Name'First) in 'a' .. 'z' | 'A' .. 'Z'
+          and then (for all Ch of Name =>
+                      Ch in 'a' .. 'z' | 'A' .. 'Z' | '0' .. '9' | '_'));
+      --  What a host can name in any language it is written in.
+
+   begin
+      if Tok_Text /= "skit" then
+         Error ("only skit exports are supported");
+         Skip_Declaration;
+         return;
+      end if;
+      Scan;
+
+      if Tok /= Tok_String_Literal then
+         Error ("missing export name");
+         Skip_Declaration;
+         return;
+      end if;
+
+      declare
+         Name : constant String := Tok_Text;
+      begin
+         if not Is_Export_Name (Name) then
+            Error ("an export's name is letters, digits and underscores,"
+                   & " starting with a letter: """ & Name & """");
+            Skip_Declaration;
+            return;
+         end if;
+         Scan;
+
+         if Tok /= Tok_Identifier then
+            Error ("missing exported name");
+            Skip_Declaration;
+            return;
+         end if;
+
+         declare
+            Entity : constant String := Tok_Text;
+         begin
+            Scan;
+            if Tok /= Tok_Colon_Colon then
+               Error ("missing export type");
+               Skip_Declaration;
+               return;
+            end if;
+            Scan;
+
+            declare
+               Signature : constant Syntax.Qualified_Types.Reference :=
+                             Parser.Types.Parse_Qualified_Type_Expression
+                               (Context);
+               Binding   : constant String :=
+                             Leander.Names.Export_Binding (Name);
+            begin
+               if Signature.Predicates'Length > 0 then
+                  Leander.Source.Error
+                    (Location,
+                     "foreign export """ & Name
+                     & """: an export's type has no context");
+               elsif (for some Export of Exports =>
+                        Leander.Names.To_String (Export.Name) = Name)
+               then
+                  Leander.Source.Error
+                    (Location,
+                     "foreign export """ & Name & """ is declared twice");
+               else
+                  Bindings.Add_Type (Location, Binding, Signature);
+                  Bindings.Add_Binding
+                    (Location, Binding, [],
+                     Syntax.Expressions.Variable (Location, Entity));
+                  Exports.Append
+                    (Pending_Export'
+                       (Location  => Location,
+                        Name      => Leander.Names.To_Leander_Name (Name),
+                        Signature => Signature));
+               end if;
+            end;
+         end;
+      end;
+   end Parse_Foreign_Export;
 
    --------------------------
    -- Parse_Foreign_Import --
@@ -1208,5 +1345,117 @@ package body Leander.Parser.Declarations is
    begin
       Skip_Item;
    end Skip_Declaration;
+
+   --------------------
+   -- Record_Exports --
+   --------------------
+
+   procedure Record_Exports
+     (Context : Parse_Context'Class;
+      Exports : Pending_Export_Vectors.Vector)
+   is
+      use Leander.Core.Types;
+
+      function Name_Of (T : Reference) return String
+      is (Leander.Core.To_String (T.Constructor.Id));
+      --  The name of the type constructor T. The machine's types and the
+      --  Prelude's data types are named without their module.
+
+      function Is_Tuple (Name : String; Count : Natural) return Boolean
+      is (Count >= 2
+          and then Name'Length = Count + 1
+          and then Name (Name'First) = '('
+          and then Name (Name'Last) = ')'
+          and then (for all I in Name'First + 1 .. Name'Last - 1 =>
+                      Name (I) = ','));
+
+      function Has_Variable (T : Reference) return Boolean
+      is (if T.Is_Constructor then False
+          elsif T.Is_Application
+          then Has_Variable (T.Left) or else Has_Variable (T.Right)
+          else True);
+
+      function Is_Host_Value (T : Reference) return Boolean;
+      --  Whether T is a type whose values a host builds and reads: Int,
+      --  Char, Bool, (), and lists and tuples of these.
+
+      function Is_Host_Result (T : Reference) return Boolean
+      is (Is_Host_Value (T)
+          or else (T.Is_Application
+                   and then T.Left.Is_Constructor
+                   and then Name_Of (T.Left) = "IO"
+                   and then Is_Host_Value (T.Right)));
+
+      function Is_Function (T : Reference) return Boolean
+      is (T.Is_Application
+          and then T.Left.Is_Application
+          and then T.Left.Left.Is_Constructor
+          and then Name_Of (T.Left.Left) = "(->)");
+
+      function Is_Export_Type (T : Reference) return Boolean
+      is (if Is_Function (T)
+          then Is_Host_Value (T.Left.Right)
+               and then Is_Export_Type (T.Right)
+          else Is_Host_Result (T));
+      --  Arguments are values, and only the result can be an action.
+
+      -------------------
+      -- Is_Host_Value --
+      -------------------
+
+      function Is_Host_Value (T : Reference) return Boolean is
+      begin
+         if T.Is_Constructor then
+            return Name_Of (T) in "Int" | "Char" | "Bool" | "()";
+         elsif not T.Is_Application then
+            return False;
+         elsif T.Left.Is_Constructor and then Name_Of (T.Left) = "[]" then
+            return Is_Host_Value (T.Right);
+         end if;
+
+         declare
+            Cursor : Reference := T;
+            Count  : Natural := 0;
+         begin
+            while Cursor.Is_Application loop
+               if not Is_Host_Value (Cursor.Right) then
+                  return False;
+               end if;
+               Count := Count + 1;
+               Cursor := Cursor.Left;
+            end loop;
+            return Cursor.Is_Constructor
+              and then Is_Tuple (Name_Of (Cursor), Count);
+         end;
+      end Is_Host_Value;
+
+   begin
+      for Export of Exports loop
+         declare
+            Name : constant String := Leander.Names.To_String (Export.Name);
+            T    : constant Reference := Export.Signature.Get_Type.To_Core;
+         begin
+            if Has_Variable (T) then
+               Leander.Source.Error
+                 (Export.Location,
+                  "foreign export """ & Name & """: " & T.Show
+                  & " has a type variable");
+            elsif not Is_Export_Type (T) then
+               Leander.Source.Error
+                 (Export.Location,
+                  "foreign export """ & Name & """: " & T.Show
+                  & " is not a type a host can exchange");
+            elsif Context.Environment.Has_Foreign_Export (Name) then
+               Leander.Source.Error
+                 (Export.Location,
+                  "foreign export """ & Name & """ is already declared by "
+                  & Context.Environment.Foreign_Export_Module (Name));
+            else
+               Context.Environment.Foreign_Export
+                 (Name, Leander.Names.Export_Binding (Name), T);
+            end if;
+         end;
+      end loop;
+   end Record_Exports;
 
 end Leander.Parser.Declarations;
