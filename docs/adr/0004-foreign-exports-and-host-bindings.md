@@ -85,6 +85,10 @@ foreign export skit "tall" tallLayout
   of its type: `sum :: Num a => [a] -> a` exported at `[Int] -> Int`. Its
   dictionaries are applied when the export is compiled, so none reaches
   the host.
+- **The type may be a synonym,** such as `Layout` from the host's binding
+  specification (section 5). This is how a script states its export's type
+  without writing it out again: it is checked once its synonyms are
+  expanded.
 - **The types a host can exchange** are `Int`, `Bool`, `Char`, `String`,
   `()`, lists and tuples of these, and, as a result only, `IO` of these.
   An export's type is a function of such types, or one of them. Other
@@ -137,24 +141,47 @@ No call parses, infers or compiles anything, and none installs a term.
 ### 5. Generated host bindings
 
 `leander --ada-binding` reads a **binding specification** and writes an Ada
-package of typed subprograms over `Leander.Calls`. A specification is a
-Haskell module that holds only type synonyms and type signatures. It is
-read for its declarations, not compiled, and it names the *kinds* of
-function the host calls, not particular exports:
+package of typed subprograms over `Leander.Calls`.
+
+A specification is an ordinary Haskell module of type synonyms. Each
+synonym for a function type, or for a type a host can exchange, names a
+*kind* of export the host calls, not a particular export. The other
+synonyms, such as `Place`, only help write them:
 
 ```haskell
 module Trellis.Host where
 
-type Place = (Int, Int, Int, Int, Int)
-
-layout :: Int -> Int -> Int -> Int -> Int -> [Place]
-onKey  :: Int -> Int -> IO ()
+type Place  = (Int, Int, Int, Int, Int)
+type Layout = Int -> Int -> Int -> Int -> Int -> [Place]
+type OnKey  = Int -> Int -> IO ()
 ```
 
-For each signature the package has a private type for a found export of
-that type, a `Find` that takes the export's name, a list of the names
-that have that type, and a `Call` that takes and returns Ada types. A
-tuple becomes a record, and a list an array or a vector:
+The host installs the specification where its scripts' imports find it,
+and a script names its exports' types with it:
+
+```haskell
+import Trellis.Host
+
+foreign export skit "spiral" spiral :: Layout
+foreign export skit "keys"   keys   :: OnKey
+```
+
+The type is then written once, in the specification:
+
+- **The generator** reads it when the host is built, before any script
+  exists.
+- **A script** imports it, and the compiler checks the script's exports
+  against it.
+- **`Find`** checks a loaded script's export against the same type. This
+  is the check that matters when the script is someone else's: a script
+  that writes an export's type out in full, wrongly for its host, is
+  consistent with itself, and only the host's own copy of the type catches
+  it, when the script is loaded rather than when it is called.
+
+For each kind the package has a private type for a found export of that
+type, a `Find` that takes the export's name, a list of the names that have
+that type, and a `Call` that takes and returns Ada types. A tuple becomes
+a record, and a list an array or a vector:
 
 ```ada
 type Place is record
@@ -180,6 +207,13 @@ side once, and nothing is checked per call that can't already be known.
 The generated package uses only `Leander.Calls`, so a host can also write
 a binding by hand, or use `Leander.Calls` directly.
 
+**A script known when the host is built** can be the specification
+itself. For a host that builds in a fixed program, which nobody replaces,
+`--ada-binding` also reads a module's `foreign export` declarations, and
+writes one kind for each export, named after it. `Find` still checks the
+loaded program against them, so a host that loads a changed program
+finds out when it is loaded.
+
 ## Options considered
 
 ### A. Keep calls as text
@@ -203,12 +237,21 @@ read values themselves. Rejected as the host's interface: nothing stops a
 host applying a function to the wrong objects, and every host would write
 the same conversions. `Leander.Calls` uses these operations inside.
 
-### D. Generate the Ada binding from the script
+### D. Generate the Ada binding only from the script
 
-Compile the script, and write an Ada package for its exports. Rejected: a
-host such as trellis is built before the user's script exists, and the
-script can be replaced while the host runs. The host can only be built
-against what it expects.
+Read the script's exports, and write an Ada package for them, with no
+specification. Rejected as the only way: a host such as trellis is built
+before the user's script exists, and the script can be replaced while the
+host runs, so it can only be built against what it expects. Kept for a
+host whose program is fixed when it is built (section 5).
+
+### E. A specification of signatures, apart from the scripts
+
+The specification would hold type signatures, read but not compiled, and
+each script would write its exports' types out in full. Rejected: every type was written twice, once by the host and again by
+each script, and only `Find` noticed when they differed. Synonyms in an
+importable module say the same once, and let the compiler check a script
+against them.
 
 ## Consequences
 
@@ -223,7 +266,8 @@ against what it expects.
   Haskell action that calls the host is #281.
 - **The image format changes,** so cached images are rebuilt once.
 - **`leander` gains `--ada-binding`.** A host that uses it runs it when
-  it is built, from a specification it keeps with its own sources.
+  it is built, from a specification it keeps with its own sources and
+  installs for its scripts to import.
 - **The set of exchangeable types is small,** and widening it (records,
   `Maybe`, a module's own data types) needs a later decision on how the
   host builds and reads them.
