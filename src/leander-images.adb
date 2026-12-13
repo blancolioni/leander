@@ -1,3 +1,4 @@
+with Ada.Calendar;
 with Ada.Directories;
 
 with Leander.Byte_Buffers;
@@ -18,6 +19,9 @@ package body Leander.Images is
    package BB renames Leander.Byte_Buffers;
 
    use Ada.Strings.Unbounded;
+
+   Cache_Path : Unbounded_String;
+   --  Set_Cache_Directory's directory, or "" for no cache.
 
    procedure Put_Import
      (W      : in out BB.Writer;
@@ -213,6 +217,51 @@ package body Leander.Images is
          end;
       end loop;
    end Apply_Exports;
+
+   ---------------------
+   -- Cache_Directory --
+   ---------------------
+
+   function Cache_Directory return String is
+   begin
+      return To_String (Cache_Path);
+   end Cache_Directory;
+
+   -----------------------
+   -- Cached_Image_Path --
+   -----------------------
+
+   function Cached_Image_Path
+     (Module      : String;
+      Source_Path : String)
+      return String
+   is
+      use type Interfaces.Unsigned_64;
+      Hex : constant String := "0123456789abcdef";
+   begin
+      if Cache_Path = Null_Unbounded_String then
+         return "";
+      end if;
+
+      declare
+         D    : Interfaces.Unsigned_64 :=
+                  Leander.Source_Records.Add
+                    (Leander.Source_Records.Empty_Digest,
+                     Leander.Source_Records.Content_Record (Source_Path));
+         Text : String (1 .. 16);
+      begin
+         for Ch of reverse Text loop
+            Ch := Hex (Natural (D mod 16) + 1);
+            D := Interfaces.Shift_Right (D, 4);
+         end loop;
+         return Ada.Directories.Compose
+           (Ada.Directories.Compose (To_String (Cache_Path), Module),
+            Text, "skix");
+      end;
+   exception
+      when others =>
+         return "";
+   end Cached_Image_Path;
 
    ---------------------
    -- Decode_Synonyms --
@@ -459,6 +508,53 @@ package body Leander.Images is
       return Item.Is_Valid and then Item.Is_For (Source_Path);
    end Matches_Source;
 
+   -----------------
+   -- Prune_Cache --
+   -----------------
+
+   procedure Prune_Cache (Module_Directory : String) is
+      use Ada.Directories;
+
+      type Image_Entry is
+         record
+            Name : Unbounded_String;
+            Time : Ada.Calendar.Time;
+         end record;
+
+      function Newer (Left, Right : Image_Entry) return Boolean
+      is (Ada.Calendar.">" (Left.Time, Right.Time));
+
+      package Image_Entry_Vectors is
+        new Ada.Containers.Vectors (Positive, Image_Entry);
+      package Sorting is new Image_Entry_Vectors.Generic_Sorting (Newer);
+
+      Entries : Image_Entry_Vectors.Vector;
+      Search  : Search_Type;
+      Item    : Directory_Entry_Type;
+   begin
+      Start_Search (Search, Module_Directory, "*.skix",
+                    [Ordinary_File => True, others => False]);
+      while More_Entries (Search) loop
+         Get_Next_Entry (Search, Item);
+         Entries.Append
+           (Image_Entry'
+              (Name => To_Unbounded_String (Full_Name (Item)),
+               Time => Modification_Time (Item)));
+      end loop;
+      End_Search (Search);
+
+      if Entries.Last_Index > Cache_Keep then
+         --  Newest first, so the oldest are at the end.
+         Sorting.Sort (Entries);
+         for Index in Cache_Keep + 1 .. Entries.Last_Index loop
+            Delete_File (To_String (Entries (Index).Name));
+         end loop;
+      end if;
+   exception
+      when others =>
+         null;
+   end Prune_Cache;
+
    ----------------
    -- Put_Import --
    ----------------
@@ -554,6 +650,15 @@ package body Leander.Images is
       when others =>
          Item := (others => <>);
    end Read;
+
+   -------------------------
+   -- Set_Cache_Directory --
+   -------------------------
+
+   procedure Set_Cache_Directory (Path : String) is
+   begin
+      Cache_Path := To_Unbounded_String (Path);
+   end Set_Cache_Directory;
 
    ---------------
    -- To_String --

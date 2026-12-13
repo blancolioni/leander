@@ -61,6 +61,48 @@ package Leander.Images is
    --  The image of the source at Source_Path: the same directory and base
    --  name, with the extension "skix".
 
+   --  The image cache (rose#1571). A program that compiles modules a user
+   --  keeps anywhere, such as the leander command running a main, can
+   --  keep their images in one directory of its own rather than beside
+   --  their sources, which it may not be able to write. A module whose
+   --  source has no usable image beside it is looked for there too
+   --  (Leander.Parser.Load_Module), and Leander.Handles.Cache_Images
+   --  writes the images of the modules that had to be compiled.
+   --
+   --  An image is kept as <Module>/<digest>.skix, the digest being that
+   --  of the source's content record (Leander.Source_Records), in 16 hex
+   --  digits. Sources of the same name in different directories, or one
+   --  source as it was before an edit and after it, have images of their
+   --  own, and running each in turn compiles neither again. The source's
+   --  full name plays no part: it depends on how the source was reached,
+   --  and on Rose two directories can give the same one (rose#1494).
+   --  Whether the modules it imports are as they were is checked when the
+   --  image is loaded, as for an image beside its source.
+
+   Cache_Keep : constant := 8;
+   --  How many images of one module the cache keeps: writing another
+   --  deletes the oldest beyond these.
+
+   procedure Set_Cache_Directory (Path : String);
+   --  Keep images in Path, which need not exist yet. "", the default,
+   --  means no cache.
+
+   function Cache_Directory return String;
+   --  The directory set by Set_Cache_Directory.
+
+   function Cached_Image_Path
+     (Module      : String;
+      Source_Path : String)
+      return String;
+   --  Where the cache keeps the image of Module compiled from the source
+   --  at Source_Path, or "" if there is no cache or the source can't be
+   --  read.
+
+   procedure Prune_Cache (Module_Directory : String);
+   --  Delete all but the newest Cache_Keep images in Module_Directory, a
+   --  module's directory in the cache. Raises nothing: a cache that can't
+   --  be pruned is left as it is.
+
    type Import_Array is
      array (Positive range <>) of Leander.Syntax.Modules.Import_Declaration;
 

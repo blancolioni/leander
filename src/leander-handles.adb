@@ -1,5 +1,6 @@
 with Ada.Containers.Indefinite_Hashed_Sets;
 with Ada.Containers.Vectors;
+with Ada.Directories;
 with Ada.Streams;
 with Ada.Text_IO;
 with Leander.Prelude_Names;
@@ -115,6 +116,72 @@ package body Leander.Handles is
    begin
       This.Skit_Handle.Bind (Name, X);
    end Bind;
+
+   ------------------
+   -- Cache_Images --
+   ------------------
+
+   procedure Cache_Images (This : in out Instance'Class) is
+      use type Leander.Environment.Reference;
+      Current : constant Leander.Environment.Reference := This.Env;
+
+      procedure Write (Module, Source_Path : String);
+      --  Write the image of Module, compiled from Source_Path.
+
+      -----------
+      -- Write --
+      -----------
+
+      procedure Write (Module, Source_Path : String) is
+         use Ada.Directories;
+         Target : constant String :=
+                    Leander.Images.Cached_Image_Path (Module, Source_Path);
+         Part   : constant String := Target & ".part";
+         --  Written under another name first, so that a failure leaves
+         --  no image behind, only this.
+      begin
+         if Target = "" then
+            return;
+         end if;
+
+         Create_Path (Containing_Directory (Target));
+
+         --  The module is loaded already: this makes it the handle's,
+         --  for Dump_Module.
+         This.Load_Module (Source_Path);
+         if This.Env = null
+           or else Leander.Parser.Image_Of (This.Env) /= ""
+         then
+            return;
+         end if;
+
+         This.Dump_Module (Part, Source_Path, Module);
+         if Exists (Target) then
+            Delete_File (Target);
+         end if;
+         Rename (Part, Target);
+         Leander.Images.Prune_Cache (Containing_Directory (Target));
+      exception
+         when others =>
+            begin
+               if Target /= "" and then Exists (Part) then
+                  Delete_File (Part);
+               end if;
+            exception
+               when others =>
+                  null;
+            end;
+      end Write;
+
+   begin
+      if Leander.Images.Cache_Directory /= "" then
+         Leander.Parser.Iterate_Compiled_Modules (Write'Access);
+      end if;
+      This.Env := Current;
+   exception
+      when others =>
+         This.Env := Current;
+   end Cache_Images;
 
    -----------
    -- Close --

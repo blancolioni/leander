@@ -156,6 +156,15 @@ package body Leander is
             Eval           => Eval));
    end Bind;
 
+   ------------------
+   -- Cache_Images --
+   ------------------
+
+   procedure Cache_Images (This : Handle'Class) is
+   begin
+      This.H.Cache_Images;
+   end Cache_Images;
+
    -----------
    -- Close --
    -----------

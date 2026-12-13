@@ -212,6 +212,13 @@ package Leander is
    --  are now. The module must have been compiled (Load_Module's
    --  From_Source), not built from its own image.
 
+   procedure Cache_Images (This : Handle'Class);
+   --  Write to the image cache (Leander.Images.Set_Cache_Directory) the
+   --  image of each loaded module that had to be compiled, so that a later
+   --  process builds it from the image. Does nothing if there is no cache,
+   --  and raises nothing: a module whose image can't be written is
+   --  compiled again next time. The handle's module is as it was.
+
    procedure Set_Timing
      (This    : Handle'Class;
       Enabled : Boolean);

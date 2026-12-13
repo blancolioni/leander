@@ -25,6 +25,9 @@ package body Leander.Command_Line is
    function Evaluate return String
    is (WL.Command_Line.Find_Option ("evaluate", 'e'));
 
+   function Image_Cache return String
+   is (WL.Command_Line.Find_Option ("image-cache", ' '));
+
    function Main return String
    is (WL.Command_Line.Find_Option ("main", 'm'));
 

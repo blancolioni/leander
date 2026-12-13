@@ -44,6 +44,11 @@ package body Leander.Tests.Images is
    --  Any module is built from its image, if it has one for its source and
    --  its imports as they are now (#167).
 
+   procedure Test_Cached_Images;
+   --  With an image cache, the images of compiled modules are written to
+   --  it, one for each source contents, and modules are built from them
+   --  (rose#1571).
+
    Prelude_Source : constant String :=
                       Leander.Resources.Resource_Path & "modules/Prelude.hs";
 
@@ -480,6 +485,7 @@ package body Leander.Tests.Images is
       Test_Export_Round_Trip;
       Test_Source_Record;
       Test_Module_Images;
+      Test_Cached_Images;
    end Run_Tests;
 
    -----------------------------
@@ -1108,5 +1114,211 @@ package body Leander.Tests.Images is
          Error ("module image", Ada.Exceptions.Exception_Message (E));
          Forget;
    end Test_Module_Images;
+
+   ------------------------
+   -- Test_Cached_Images --
+   ------------------------
+
+   procedure Test_Cached_Images is
+      Cache  : constant String := "test_cache";
+      Source : constant String := "test_cache_sources";
+      A_Main : constant String := Source & "/a/CacheMain.hs";
+      A_Lib  : constant String := Source & "/a/CacheLib.hs";
+      B_Main : constant String := Source & "/b/CacheMain.hs";
+
+      procedure Write_Text (Path, Text : String);
+
+      procedure Forget;
+
+      procedure Clean;
+
+      function From_Cache (Module, Path : String) return Boolean
+      is (Leander.Parser.Image_Of_Module (Module) /= ""
+          and then Leander.Parser.Image_Of_Module (Module)
+            = Leander.Images.Cached_Image_Path (Module, Path));
+
+      function Cached (Module, Path : String) return Boolean
+      is (Ada.Directories.Exists
+            (Leander.Images.Cached_Image_Path (Module, Path)));
+
+      -----------
+      -- Clean --
+      -----------
+
+      procedure Clean is
+      begin
+         if Ada.Directories.Exists (Cache) then
+            Ada.Directories.Delete_Tree (Cache);
+         end if;
+         if Ada.Directories.Exists (Source) then
+            Ada.Directories.Delete_Tree (Source);
+         end if;
+      end Clean;
+
+      ------------
+      -- Forget --
+      ------------
+
+      procedure Forget is
+      begin
+         Leander.Parser.Forget_Module ("CacheMain");
+         Leander.Parser.Forget_Module ("CacheLib");
+      end Forget;
+
+      ----------------
+      -- Write_Text --
+      ----------------
+
+      procedure Write_Text (Path, Text : String) is
+         File : Ada.Text_IO.File_Type;
+      begin
+         Ada.Directories.Create_Path
+           (Ada.Directories.Containing_Directory (Path));
+         Ada.Text_IO.Create (File, Ada.Text_IO.Out_File, Path);
+         Ada.Text_IO.Put (File, Text);
+         Ada.Text_IO.Close (File);
+      end Write_Text;
+
+      LF : constant Character := ASCII.LF;
+
+   begin
+      Clean;
+      Test ("image cache: no path without a cache",
+            Leander.Images.Cached_Image_Path ("CacheMain", A_Main) = "");
+
+      Write_Text (A_Lib,
+                  "module CacheLib where" & LF
+                  & "cacheTwice :: Int -> Int" & LF
+                  & "cacheTwice x = x * 2" & LF);
+      Write_Text (A_Main,
+                  "module CacheMain where" & LF
+                  & "import CacheLib" & LF
+                  & "cacheValue :: Int" & LF
+                  & "cacheValue = cacheTwice 21" & LF);
+      Write_Text (B_Main,
+                  "module CacheMain where" & LF
+                  & "cacheValue :: Int" & LF
+                  & "cacheValue = 7" & LF);
+
+      Leander.Images.Set_Cache_Directory (Cache);
+
+      Test ("image cache: one path per module and contents",
+            Leander.Images.Cached_Image_Path ("CacheMain", A_Main)
+            /= Leander.Images.Cached_Image_Path ("CacheMain", B_Main));
+      Test ("image cache: the path is the module's directory",
+            Ada.Directories.Containing_Directory
+              (Leander.Images.Cached_Image_Path ("CacheMain", A_Main))
+            = Ada.Directories.Containing_Directory
+              (Leander.Images.Cached_Image_Path ("CacheMain", B_Main)));
+
+      Forget;
+      declare
+         H : Leander.Handle := Leander.Create;
+      begin
+         H.Load_Module (A_Main);
+         Test ("image cache: compiled the first time",
+               Leander.Parser.Image_Of_Module ("CacheMain") = "");
+         H.Cache_Images;
+         Test ("image cache: the module keeps its own environment",
+               "42", H.Evaluate ("cacheValue"));
+         H.Close;
+      end;
+
+      Test ("image cache: an image of the module",
+            Cached ("CacheMain", A_Main));
+      Test ("image cache: and of the module it imports",
+            Cached ("CacheLib", A_Lib));
+
+      Forget;
+      declare
+         H : Leander.Handle := Leander.Create;
+      begin
+         H.Load_Module (A_Main);
+         Test ("image cache: the module is built from its cached image",
+               From_Cache ("CacheMain", A_Main));
+         Test ("image cache: and so is the module it imports",
+               From_Cache ("CacheLib", A_Lib));
+         Test ("image cache: its value", "42", H.Evaluate ("cacheValue"));
+         H.Close;
+      end;
+
+      --  A source of the same name elsewhere has an image of its own, and
+      --  leaves the first one alone (rose#1494).
+      Forget;
+      declare
+         H : Leander.Handle := Leander.Create;
+      begin
+         H.Load_Module (B_Main);
+         Test ("image cache: another source of the same name is compiled",
+               Leander.Parser.Image_Of_Module ("CacheMain") = "");
+         H.Cache_Images;
+         Test ("image cache: and has its own value",
+               "7", H.Evaluate ("cacheValue"));
+         H.Close;
+      end;
+      Test ("image cache: both sources have their images",
+            Cached ("CacheMain", A_Main) and then Cached ("CacheMain", B_Main));
+
+      Forget;
+      declare
+         H : Leander.Handle := Leander.Create;
+      begin
+         H.Load_Module (A_Main);
+         Test ("image cache: the first is still built from its image",
+               From_Cache ("CacheMain", A_Main));
+         Test ("image cache: with its own value",
+               "42", H.Evaluate ("cacheValue"));
+         H.Close;
+      end;
+
+      --  Writing an image prunes the module's directory to the newest
+      --  Cache_Keep.
+      declare
+         Dir : constant String :=
+                 Ada.Directories.Containing_Directory
+                   (Leander.Images.Cached_Image_Path ("CacheMain", A_Main));
+         Count : Natural := 0;
+         Search : Ada.Directories.Search_Type;
+         Item   : Ada.Directories.Directory_Entry_Type;
+
+         function Old_Name (Index : Positive) return String
+         is (Dir & "/old" & Character'Val (Character'Pos ('a') + Index)
+             & ".skix");
+
+      begin
+         for Index in 1 .. Leander.Images.Cache_Keep loop
+            Write_Text (Old_Name (Index), "not an image");
+            GNAT.OS_Lib.Set_File_Last_Modify_Time_Stamp
+              (Old_Name (Index),
+               GNAT.OS_Lib.GM_Time_Of (2001, 1, Index, 0, 0, 0));
+         end loop;
+         Leander.Images.Prune_Cache (Dir);
+
+         Ada.Directories.Start_Search (Search, Dir, "*.skix");
+         while Ada.Directories.More_Entries (Search) loop
+            Ada.Directories.Get_Next_Entry (Search, Item);
+            Count := Count + 1;
+         end loop;
+         Ada.Directories.End_Search (Search);
+
+         Test ("image cache: pruned to the newest",
+               Count = Leander.Images.Cache_Keep);
+         Test ("image cache: the real images are newest, and stay",
+               Cached ("CacheMain", A_Main)
+               and then Cached ("CacheMain", B_Main));
+         Test ("image cache: the oldest go",
+               not Ada.Directories.Exists (Old_Name (1))
+               and then not Ada.Directories.Exists (Old_Name (2)));
+      end;
+
+      Leander.Images.Set_Cache_Directory ("");
+      Forget;
+      Clean;
+   exception
+      when E : others =>
+         Error ("image cache", Ada.Exceptions.Exception_Message (E));
+         Leander.Images.Set_Cache_Directory ("");
+         Forget;
+   end Test_Cached_Images;
 
 end Leander.Tests.Images;
