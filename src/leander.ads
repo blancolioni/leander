@@ -1,6 +1,8 @@
 with Ada.Strings.Unbounded;
 
 limited with Leander.Handles;
+private with Ada.Exceptions;
+private with Ada.Finalization;
 private with Skit;
 
 package Leander is
@@ -322,6 +324,23 @@ private
 
    function String_Type return Foreign_Type
    is (Class => String_Type);
+
+   type Collection (H : Handle_Reference) is
+     new Ada.Finalization.Limited_Controlled with null record;
+   --  While one exists, what is reported is collected for H's
+   --  Diagnostics. Each operation declares one first, so that it covers
+   --  all of the operation, however it ends: in this package's body, and
+   --  Leander.Calls.
+
+   overriding procedure Initialize (This : in out Collection);
+   overriding procedure Finalize (This : in out Collection);
+
+   function Failure_Of
+     (This       : Handle'Class;
+      Occurrence : Ada.Exceptions.Exception_Occurrence)
+      return Outcome;
+   --  What a failed evaluation raised, as a failure: for Try_Evaluate,
+   --  Try_Execute and Leander.Calls.Try_Call.
 
    type Binding_Instance (Argument_Count : Natural;
                           Result_Count   : Positive)

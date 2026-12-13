@@ -12,6 +12,8 @@ with Leander.Parser.Lexical;           use Leander.Parser.Lexical;
 with Leander.Parser.Tokens;            use Leander.Parser.Tokens;
 
 with Leander.Parser.Expressions;
+with Leander.Parser.Types;
+with Leander.Syntax.Types;
 with Leander.Parser.Modules;
 
 with Leander.Resources;
@@ -1040,6 +1042,43 @@ package body Leander.Parser is
       end if;
       return Result;
    end Parse_Expression;
+
+   ----------------
+   -- Parse_Type --
+   ----------------
+
+   function Parse_Type
+     (Context : Parse_Context'Class;
+      Text    : String)
+      return Leander.Core.Types.Reference
+   is
+      Errors_Before : constant Natural := Leander.Errors.Error_Count;
+      Result        : Leander.Syntax.Types.Reference;
+      use type Leander.Syntax.Types.Reference;
+   begin
+      Open_String (Text);
+      begin
+         Result := Leander.Parser.Types.Parse_Type_Expression (Context);
+         if Tok /= Tok_End_Of_File then
+            Error ("unexpected text after the type");
+         end if;
+      exception
+         when Parse_Error =>
+            --  Reported where it was found.
+            Result := null;
+         when others =>
+            Close;
+            raise;
+      end;
+      Close;
+
+      if Result = null
+        or else Leander.Errors.Error_Count /= Errors_Before
+      then
+         raise Leander.Compile_Error with "not a type: " & Text;
+      end if;
+      return Result.To_Core;
+   end Parse_Type;
 
    -------------
    -- Resolve --

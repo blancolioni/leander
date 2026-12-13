@@ -1,6 +1,7 @@
 with Ada.Strings.Unbounded;
 with Interfaces;
 
+with Leander.Core.Types;
 with Leander.Environment;
 with Leander.Images;
 with Leander.Scopes;
@@ -35,6 +36,13 @@ package Leander.Parser is
      (Context : Parse_Context'Class;
       Expr    : String)
       return Leander.Syntax.Expressions.Reference;
+
+   function Parse_Type
+     (Context : Parse_Context'Class;
+      Text    : String)
+      return Leander.Core.Types.Reference;
+   --  Text, a type with no context, as the context's module reads it: its
+   --  synonyms expanded. Raises Compile_Error if Text is not a type.
 
    function Load_Module
      (Context     : in out Parse_Context'Class;

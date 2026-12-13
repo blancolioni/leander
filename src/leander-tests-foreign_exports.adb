@@ -1,14 +1,17 @@
 with Ada.Directories;
 with Ada.Exceptions;
+with Ada.Strings.Fixed;
 with Ada.Strings.Unbounded;
 with Ada.Text_IO;
 
+with Leander.Calls;
 with Leander.Environment;
 with Leander.Errors;
 with Leander.Handles;
 with Leander.Images;
 with Leander.IO;
 with Leander.Parser;
+with Leander.Values;
 with Skit;
 
 package body Leander.Tests.Foreign_Exports is
@@ -23,6 +26,7 @@ package body Leander.Tests.Foreign_Exports is
    procedure Test_Rejected;
    procedure Test_Forced;
    procedure Test_Images;
+   procedure Test_Calls;
 
    type Recording_IO is new Leander.IO.Local_IO_Type with null record;
    --  What a program writes to standard output goes to Recorded.
@@ -156,7 +160,271 @@ package body Leander.Tests.Foreign_Exports is
       Test_Rejected;
       Test_Forced;
       Test_Images;
+      Test_Calls;
    end Run_Tests;
+
+   ----------------
+   -- Test_Calls --
+   ----------------
+
+   procedure Test_Calls is
+      use Leander.Values;
+      use type Leander.Calls.Name_Array;
+
+      Handle : Leander.Handle := Leander.Create (256 * 1024);
+
+      function Result_Image
+        (Name      : String;
+         Expected  : String;
+         Arguments : Value_Array := [])
+         return String;
+      --  The result of calling Name, found at type Expected, imaged.
+
+      function Raises_Argument_Error
+        (Name      : String;
+         Expected  : String;
+         Arguments : Value_Array)
+         return Boolean;
+
+      ---------------------------
+      -- Raises_Argument_Error --
+      ---------------------------
+
+      function Raises_Argument_Error
+        (Name      : String;
+         Expected  : String;
+         Arguments : Value_Array)
+         return Boolean
+      is
+      begin
+         declare
+            Result : constant Value :=
+                       Leander.Calls.Call
+                         (Handle,
+                          Leander.Calls.Find (Handle, Name, Expected),
+                          Arguments);
+            pragma Unreferenced (Result);
+         begin
+            return False;
+         end;
+      exception
+         when Leander.Calls.Argument_Error =>
+            return True;
+      end Raises_Argument_Error;
+
+      ------------------
+      -- Result_Image --
+      ------------------
+
+      function Result_Image
+        (Name      : String;
+         Expected  : String;
+         Arguments : Value_Array := [])
+         return String
+      is
+         Outcome : constant Leander.Calls.Call_Outcome :=
+                     Leander.Calls.Try_Call
+                       (Handle,
+                        Leander.Calls.Find (Handle, Name, Expected),
+                        Arguments);
+      begin
+         if Outcome.Succeeded then
+            return Image (Outcome.Result);
+         else
+            return "failed: " & To_String (Outcome.Message);
+         end if;
+      end Result_Image;
+
+   begin
+      Handle.Set_Echo (False);
+
+      --  Values.
+      Test ("values: an integer", "42", Image (To_Value (42)));
+      Test ("values: a string", "hi", To_String (To_Value ("hi")));
+      Test ("values: a string's image", """hi""", Image (To_Value ("hi")));
+      Test ("values: an empty list", "[]", Image (List ([])));
+      Test ("values: a tuple", "(1,'c',True,())",
+            Image (Tuple ([To_Value (1), To_Value ('c'), To_Value (True),
+                           Unit])));
+      Test ("values: a list", "[1,2]",
+            Image (List ([To_Value (1), To_Value (2)])));
+
+      Test ("calls: a module of exports loads",
+            not Leander.Has_Errors
+              (Handle.Load (Modules_Root & "Exports.hs")));
+
+      --  Finding exports by name and type.
+      Test ("calls: an export, by its type in full",
+            Leander.Calls.Is_Export
+              (Handle, "full",
+               "Int -> Int -> Int -> Int -> Int -> [(Int,Int,Int,Int,Int)]"));
+      Test ("calls: an export, by the host's synonym",
+            Leander.Calls.Is_Export (Handle, "full", "Layout"));
+      Test ("calls: not at another type",
+            not Leander.Calls.Is_Export (Handle, "full", "Int -> Int"));
+      Test ("calls: not an export",
+            not Leander.Calls.Is_Export (Handle, "fill", "Layout"));
+      declare
+         Raised : Boolean := False;
+      begin
+         begin
+            declare
+               Found : constant Leander.Calls.Export :=
+                         Leander.Calls.Find (Handle, "full", "OnKey");
+               pragma Unreferenced (Found);
+            begin
+               null;
+            end;
+         exception
+            when Leander.Calls.Export_Error =>
+               Raised := True;
+         end;
+         Test ("calls: finding at another type raises Export_Error",
+               Raised);
+      end;
+      declare
+         Raised : Boolean := False;
+      begin
+         begin
+            Raised := Leander.Calls.Is_Export (Handle, "full", "Int ->");
+            Raised := False;
+         exception
+            when Leander.Compile_Error =>
+               Raised := True;
+         end;
+         Test ("calls: an expected type that is not one", Raised);
+      end;
+      Test ("calls: the exports of a type",
+            Leander.Calls.Export_Names (Handle, "OnKey")
+            = [To_Unbounded_String ("keys")]);
+      Test ("calls: none of another",
+            Leander.Calls.Export_Names (Handle, "Char -> Int")'Length = 0);
+
+      --  Calls, each kind of argument and result.
+      Test ("calls: a layout", "[(1,0,24,1024,744)]",
+            Result_Image ("full", "Layout",
+                          [To_Value (0), To_Value (24), To_Value (1024),
+                           To_Value (744), To_Value (1)]));
+      Test ("calls: an empty result", "[]",
+            Result_Image ("full", "Layout",
+                          [To_Value (0), To_Value (0), To_Value (1),
+                           To_Value (1), To_Value (0)]));
+      Test ("calls: tuples in and out", "(True,3)",
+            Result_Image ("swap", "(Int, Bool) -> (Bool, Int)",
+                          [Tuple ([To_Value (3), To_Value (True)])]));
+      Test ("calls: a string", """hello""",
+            Result_Image ("greeting", "String"));
+      Test ("calls: a list argument", "2",
+            Result_Image ("count", "[Bool] -> Int",
+                          [List ([To_Value (True), To_Value (False)])]));
+      Test ("calls: a class-constrained export", "True",
+            Result_Image ("member", "Int -> [Int] -> Bool",
+                          [To_Value (2),
+                           List ([To_Value (1), To_Value (2)])]));
+      Test ("calls: False", "False",
+            Result_Image ("member", "Int -> [Int] -> Bool",
+                          [To_Value (5), List ([])]));
+      Test ("calls: unit", "()", Result_Image ("unit", "()"));
+      Test ("calls: a character in, a string out", """xx""",
+            Result_Image ("later", "Char -> String", [To_Value ('x')]));
+      Test ("calls: an action", "()",
+            Result_Image ("keys", "OnKey", [To_Value (1), To_Value (2)]));
+
+      --  The host's mistakes, before anything runs.
+      Test ("calls: too few arguments",
+            Raises_Argument_Error ("full", "Layout", [To_Value (1)]));
+      Test ("calls: an argument of another type",
+            Raises_Argument_Error
+              ("swap", "(Int, Bool) -> (Bool, Int)",
+               [Tuple ([To_Value (True), To_Value (3)])]));
+      Test ("calls: a list with an element of another type",
+            Raises_Argument_Error
+              ("count", "[Bool] -> Int", [List ([To_Value (1)])]));
+      Test ("calls: the handle calls again", "1",
+            Result_Image ("count", "[Bool] -> Int",
+                          [List ([To_Value (True)])]));
+
+      --  Building and reading through collections: each argument is
+      --  bigger than the core has free, so the collector runs while it
+      --  is half built on the stack.
+      declare
+         Items : Value_Array (1 .. 20_000);
+         Good  : Boolean := True;
+      begin
+         for I in Items'Range loop
+            Items (I) := To_Value (I mod 3 = 0);
+         end loop;
+         for Round in 1 .. 10 loop
+            Good := Good
+              and then Result_Image ("count", "[Bool] -> Int",
+                                     [List (Items)]) = "20000";
+         end loop;
+         Test ("calls: big arguments, through collections", Good);
+      end;
+
+      declare
+         Good : Boolean := True;
+      begin
+         for Round in 1 .. 300 loop
+            Good := Good
+              and then Result_Image
+                ("full", "Layout",
+                 [To_Value (Round), To_Value (0), To_Value (100),
+                  To_Value (100), To_Value (1)])
+              = "[(1," & Ada.Strings.Fixed.Trim (Round'Image,
+                                                Ada.Strings.Left)
+                & ",0,100,100)]";
+         end loop;
+         Test ("calls: 300 in a row on one handle", Good);
+      end;
+
+      Handle.Close;
+
+      --  Failures, as values.
+      declare
+         Forced : Leander.Handle := Leander.Create (256 * 1024);
+      begin
+         Forced.Set_Echo (False);
+         Test ("calls: the forcing module loads",
+               not Leander.Has_Errors
+                 (Forced.Load (Modules_Root & "Forcing.hs")));
+         declare
+            Outcome : constant Leander.Calls.Call_Outcome :=
+                        Leander.Calls.Try_Call
+                          (Forced,
+                           Leander.Calls.Find (Forced, "partial", "[Int]"));
+         begin
+            Test ("calls: a failure is a value",
+                  not Outcome.Succeeded
+                  and then Outcome.Kind = Leander.Error_Call
+                  and then To_String (Outcome.Message) = "boom");
+         end;
+         Forced.Set_Step_Limit (100_000);
+         declare
+            Outcome : constant Leander.Calls.Call_Outcome :=
+                        Leander.Calls.Try_Call
+                          (Forced,
+                           Leander.Calls.Find (Forced, "endless", "[Int]"));
+         begin
+            Test ("calls: the step limit is a value",
+                  not Outcome.Succeeded
+                  and then Outcome.Kind = Leander.Step_Limit);
+         end;
+         Forced.Set_Step_Limit (0);
+         Forced.H.Set_IO (Recorder'Access);
+         Recorded := Null_Unbounded_String;
+         Test ("calls: after failures, an action's result", "42",
+               Image (Leander.Calls.Call
+                        (Forced,
+                         Leander.Calls.Find
+                           (Forced, "answer", "Int -> Int -> IO Int"),
+                         [To_Value (6), To_Value (7)])));
+         Test ("calls: and its effect, once",
+               "answering" & ASCII.LF, To_String (Recorded));
+         Forced.H.Set_IO (Leander.IO.Local_IO);
+         Forced.Close;
+      end;
+   end Test_Calls;
 
    -----------------
    -- Test_Forced --

@@ -25,7 +25,6 @@ with Leander.Core.Tyvars;
 with Leander.Data_Types;
 with Leander.Data_Types.Serialize;
 with Leander.Environment.Prelude;
-with Leander.Names;
 with Leander.Primitives;
 with Leander.Resources;
 with Leander.Syntax.Expressions;
@@ -654,6 +653,424 @@ package body Leander.Handles is
       This.Skit_Handle.Evaluate;
    end Evaluate;
 
+   subtype Type_Ref is Leander.Core.Types.Reference;
+   --  Reference alone is a handle in this package.
+
+   --  Values in the machine, as the compiler builds them (ADR 0004,
+   --  section 4). Their shapes follow from the Scott encoding and how
+   --  constructors compile, and a node read back may be an App (I, x)
+   --  indirection, left where the machine updated a node in place:
+   --
+   --     Int, Char   an integer
+   --     True        K
+   --     False       K I
+   --     ()          I
+   --     []          K
+   --     x : xs      K (C (C I x) xs)
+   --     (a1, .., an)  C (.. (C (C I a1) a2) ..) an
+   --
+   --  The collector moves cells, and only what is on the machine's stack
+   --  survives it: a value is built on the stack, with Push and Apply,
+   --  never held in a variable while anything allocates. A result is read
+   --  once popped, and reading allocates nothing in the machine.
+
+   function Type_Name (T : Leander.Core.Types.Reference) return String
+   is (if T.Is_Constructor
+       then Leander.Core.To_String (T.Constructor.Id)
+       else "");
+
+   function Is_Function (T : Leander.Core.Types.Reference) return Boolean
+   is (T.Is_Application
+       and then T.Left.Is_Application
+       and then Type_Name (T.Left.Left) = "(->)");
+
+   function Is_Action (T : Leander.Core.Types.Reference) return Boolean
+   is (T.Is_Application and then Type_Name (T.Left) = "IO");
+
+   function Is_List (T : Leander.Core.Types.Reference) return Boolean
+   is (T.Is_Application and then Type_Name (T.Left) = "[]");
+
+   function Tuple_Fields
+     (T : Leander.Core.Types.Reference)
+      return Leander.Core.Types.Type_Array;
+   --  The types of the fields of T, a tuple type.
+
+   ------------------
+   -- Tuple_Fields --
+   ------------------
+
+   function Tuple_Fields
+     (T : Leander.Core.Types.Reference)
+      return Leander.Core.Types.Type_Array
+   is
+      use Leander.Core.Types;
+      Count  : Natural := 0;
+      Cursor : Type_Ref := T;
+   begin
+      while Cursor.Is_Application loop
+         Count := Count + 1;
+         Cursor := Cursor.Left;
+      end loop;
+      return Fields : Type_Array (1 .. Count) := [others => T] do
+         Cursor := T;
+         for I in reverse Fields'Range loop
+            Fields (I) := Cursor.Right;
+            Cursor := Cursor.Left;
+         end loop;
+      end return;
+   end Tuple_Fields;
+
+   -----------------
+   -- Call_Export --
+   -----------------
+
+   function Call_Export
+     (This      : in out Instance'Class;
+      Name      : String;
+      Arguments : Leander.Values.Value_Array)
+      return Leander.Values.Value
+   is
+      use Leander.Core.Types;
+      use Leander.Values;
+      use type Skit.Object;
+
+      Machine   : constant Skit.Handles.Handle := This.Skit_Handle;
+      Signature : constant Type_Ref := This.Env.Foreign_Export_Type (Name);
+
+      function Count_Arguments (T : Type_Ref) return Natural
+      is (if Is_Function (T) then 1 + Count_Arguments (T.Right) else 0);
+
+      Count     : constant Natural := Count_Arguments (Signature);
+      Parameter : Type_Array (1 .. Count) := [others => Signature];
+      Result    : Type_Ref := Signature;
+      Pushed    : Natural := 0;
+      --  What this call has put on the machine's stack and not yet
+      --  applied, to take off again if building fails.
+
+      function Matches (Item : Value; T : Type_Ref) return Boolean;
+      --  Whether Item is a value of type T.
+
+      procedure Push (X : Skit.Object);
+      procedure Apply;
+      procedure Build (Item : Value);
+      --  Leave Item in the machine on top of the stack.
+
+      function Read
+        (X : Skit.Object;
+         T : Type_Ref)
+         return Value;
+      --  The value of type T that X, wholly evaluated, is.
+
+      -----------
+      -- Apply --
+      -----------
+
+      procedure Apply is
+      begin
+         Machine.Apply;
+         Pushed := Pushed - 1;
+      end Apply;
+
+      -----------
+      -- Build --
+      -----------
+
+      procedure Build (Item : Value) is
+         use Skit.Combinators;
+      begin
+         case Kind (Item) is
+            when Unit_Kind =>
+               Push (I);
+            when Integer_Kind =>
+               Push (Skit.To_Object (To_Integer (Item)));
+            when Character_Kind =>
+               Push (Skit.To_Object (Character'Pos (To_Character (Item))));
+            when Boolean_Kind =>
+               Push (K);
+               if not To_Boolean (Item) then
+                  Push (I);
+                  Apply;
+               end if;
+            when List_Kind =>
+               --  K and C (C I x) for each element, then [], then each
+               --  cell applied from the last.
+               for Index in 1 .. Length (Item) loop
+                  Push (K);
+                  Push (C);
+                  Push (C);
+                  Push (I);
+                  Apply;
+                  Build (Element (Item, Index));
+                  Apply;
+                  Apply;
+               end loop;
+               Push (K);
+               for Index in 1 .. Length (Item) loop
+                  Apply;
+                  Apply;
+               end loop;
+            when Tuple_Kind =>
+               --  One C for each field, then I, each field applied in
+               --  turn to the C below it.
+               for Index in 1 .. Length (Item) loop
+                  Push (C);
+               end loop;
+               Push (I);
+               for Index in 1 .. Length (Item) loop
+                  Apply;
+                  Build (Element (Item, Index));
+                  Apply;
+               end loop;
+         end case;
+      end Build;
+
+      -------------
+      -- Matches --
+      -------------
+
+      function Matches (Item : Value; T : Type_Ref) return Boolean is
+      begin
+         if T.Is_Constructor then
+            declare
+               Type_Image : constant String := Type_Name (T);
+            begin
+               return (if Type_Image = "Int"
+                       then Kind (Item) = Integer_Kind
+                         and then Long_Long_Integer (To_Integer (Item))
+                                    in Skit.Min_Integer .. Skit.Max_Integer
+                       elsif Type_Image = "Char"
+                       then Kind (Item) = Character_Kind
+                       elsif Type_Image = "Bool"
+                       then Kind (Item) = Boolean_Kind
+                       else Kind (Item) = Unit_Kind);
+            end;
+         elsif Is_List (T) then
+            return Kind (Item) = List_Kind
+              and then (for all Index in 1 .. Length (Item) =>
+                          Matches (Element (Item, Index), T.Right));
+         else
+            declare
+               Fields : constant Type_Array := Tuple_Fields (T);
+            begin
+               return Kind (Item) = Tuple_Kind
+                 and then Length (Item) = Fields'Length
+                 and then (for all Index in Fields'Range =>
+                             Matches (Element (Item, Index),
+                                      Fields (Index)));
+            end;
+         end if;
+      end Matches;
+
+      ----------
+      -- Push --
+      ----------
+
+      procedure Push (X : Skit.Object) is
+      begin
+         Machine.Push (X);
+         Pushed := Pushed + 1;
+      end Push;
+
+      ----------
+      -- Read --
+      ----------
+
+      function Read
+        (X : Skit.Object;
+         T : Type_Ref)
+         return Value
+      is
+         use Skit.Combinators;
+
+         function Skip (Y : Skit.Object) return Skit.Object;
+         --  Y without the indirections in front of it.
+
+         function Is_App_Of
+           (Y    : Skit.Object;
+            Head : Skit.Object)
+            return Boolean
+         is (Skit.Is_Application (Y)
+             and then Skip (Machine.Left (Y)) = Head);
+         --  Whether Y is Head applied to something.
+
+         procedure Unexpected with No_Return;
+
+         ----------
+         -- Skip --
+         ----------
+
+         function Skip (Y : Skit.Object) return Skit.Object is
+            Z : Skit.Object := Y;
+         begin
+            while Skit.Is_Application (Z) and then Machine.Left (Z) = I
+            loop
+               Z := Machine.Right (Z);
+            end loop;
+            return Z;
+         end Skip;
+
+         ----------------
+         -- Unexpected --
+         ----------------
+
+         procedure Unexpected is
+         begin
+            raise Program_Error with
+              "foreign export " & Name & ": a result of type " & T.Show
+              & " is not as Leander builds one";
+         end Unexpected;
+
+         Y : Skit.Object := Skip (X);
+
+      begin
+         if T.Is_Constructor then
+            declare
+               Type_Image : constant String := Type_Name (T);
+            begin
+               if Type_Image = "()" then
+                  return Unit;
+               elsif Type_Image = "Bool" then
+                  if Y = K then
+                     return To_Value (True);
+                  elsif Is_App_Of (Y, K)
+                    and then Skip (Machine.Right (Y)) = I
+                  then
+                     return To_Value (False);
+                  end if;
+               elsif Skit.Is_Integer (Y) then
+                  if Type_Image = "Int" then
+                     return To_Value (Skit.To_Integer (Y));
+                  elsif Skit.To_Integer (Y) in 0 .. 255 then
+                     return To_Value (Character'Val (Skit.To_Integer (Y)));
+                  else
+                     raise Constraint_Error with
+                       "foreign export " & Name & ": a character outside"
+                       & " Latin-1";
+                  end if;
+               end if;
+               Unexpected;
+            end;
+
+         elsif Is_List (T) then
+            declare
+               package Value_Vectors is
+                 new Ada.Containers.Vectors (Positive, Value);
+               Items : Value_Vectors.Vector;
+            begin
+               while Y /= K loop
+                  --  K (C (C I x) xs)
+                  if not Is_App_Of (Y, K) then
+                     Unexpected;
+                  end if;
+                  declare
+                     Cell : constant Skit.Object :=
+                              Skip (Machine.Right (Y));
+                  begin
+                     if not Skit.Is_Application (Cell)
+                       or else not Is_App_Of (Machine.Left (Cell), C)
+                     then
+                        Unexpected;
+                     end if;
+                     declare
+                        Head : constant Skit.Object :=
+                                 Skip (Machine.Right (Machine.Left (Cell)));
+                     begin
+                        if not Skit.Is_Application (Head)
+                          or else not Is_App_Of (Machine.Left (Head), C)
+                          or else Skip (Machine.Right (Machine.Left (Head)))
+                                    /= I
+                        then
+                           Unexpected;
+                        end if;
+                        Items.Append (Read (Machine.Right (Head), T.Right));
+                     end;
+                     Y := Skip (Machine.Right (Cell));
+                  end;
+               end loop;
+
+               declare
+                  Result : Value_Array (1 .. Natural (Items.Length));
+               begin
+                  for Index in Result'Range loop
+                     Result (Index) := Items (Index);
+                  end loop;
+                  return List (Result);
+               end;
+            end;
+
+         else
+            --  C (.. (C (C I a1) a2) ..) an
+            declare
+               Fields : constant Type_Array := Tuple_Fields (T);
+               Items  : Value_Array (Fields'Range);
+            begin
+               for Index in reverse Fields'Range loop
+                  if not Skit.Is_Application (Y)
+                    or else not Is_App_Of (Machine.Left (Y), C)
+                  then
+                     Unexpected;
+                  end if;
+                  Items (Index) := Read (Machine.Right (Y), Fields (Index));
+                  Y := Skip (Machine.Right (Machine.Left (Y)));
+               end loop;
+               if Y /= I then
+                  Unexpected;
+               end if;
+               return Tuple (Items);
+            end;
+         end if;
+      end Read;
+
+   begin
+      for Index in Parameter'Range loop
+         Parameter (Index) := Result.Left.Right;
+         Result := Result.Right;
+      end loop;
+      if Is_Action (Result) then
+         Result := Result.Right;
+      end if;
+
+      if Arguments'Length /= Count then
+         raise Argument_Error with
+           "foreign export " & Name & " takes" & Count'Image
+           & " arguments, not" & Arguments'Length'Image;
+      end if;
+      for Index in Parameter'Range loop
+         if not Matches (Arguments (Arguments'First + Index - 1),
+                         Parameter (Index))
+         then
+            raise Argument_Error with
+              "foreign export " & Name & ": argument" & Index'Image
+              & " is not a value of type " & Parameter (Index).Show;
+         end if;
+      end loop;
+
+      --  Linking the binding the first time can collect, so it comes
+      --  first, and nothing is held across it.
+      begin
+         Push (This.Resolve (This.Env.Foreign_Export_Binding (Name)));
+         for Argument of Arguments loop
+            Build (Argument);
+            Apply;
+         end loop;
+      exception
+         when others =>
+            for Index in 1 .. Pushed loop
+               declare
+                  Discarded : constant Skit.Object := Machine.Pop;
+                  pragma Unreferenced (Discarded);
+               begin
+                  null;
+               end;
+            end loop;
+            raise;
+      end;
+
+      --  Evaluate takes the expression off the stack if it fails.
+      Machine.Evaluate;
+      return Read (Machine.Pop, Result);
+   end Call_Export;
+
    ---------------------
    -- Evaluate_Export --
    ---------------------
@@ -1045,6 +1462,59 @@ package body Leander.Handles is
          Leander.Syntax.Report;
       end if;
    end Report;
+
+   ---------------------
+   -- Export_Has_Type --
+   ---------------------
+
+   function Export_Has_Type
+     (This     : in out Instance'Class;
+      Name     : String;
+      Expected : String)
+      return Boolean
+   is
+      Enclosing : constant String := Leander.Prelude_Names.Compiling;
+   begin
+      --  The expected type is only compared, so it is transient (ADR
+      --  0001), and it is read as the module reads its own types.
+      Leander.Core.Types.Begin_Scratch;
+      This.Context.Enter_Module (This.Env);
+      Leander.Prelude_Names.Set_Compiling (This.Env.Name);
+      declare
+         Result : constant Boolean :=
+                    Leander.Core.Types.Equivalent
+                      (This.Context.Parse_Type (Expected),
+                       This.Env.Foreign_Export_Type (Name));
+      begin
+         Leander.Prelude_Names.Set_Compiling (Enclosing);
+         Leander.Core.Types.End_Scratch;
+         return Result;
+      end;
+   exception
+      when others =>
+         Leander.Prelude_Names.Set_Compiling (Enclosing);
+         Leander.Core.Types.End_Scratch;
+         raise;
+   end Export_Has_Type;
+
+   ------------------
+   -- Export_Names --
+   ------------------
+
+   function Export_Names
+     (This : Instance'Class)
+      return Leander.Names.Name_Array
+   is (This.Env.Foreign_Export_Names);
+
+   ----------------
+   -- Has_Export --
+   ----------------
+
+   function Has_Export
+     (This : Instance'Class;
+      Name : String)
+      return Boolean
+   is (This.Env.Has_Foreign_Export (Name));
 
    -------------
    -- Resolve --
