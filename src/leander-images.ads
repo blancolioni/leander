@@ -24,7 +24,7 @@ package Leander.Images is
    --  annotation to travel in. They are namespaced by module, so images
    --  loaded into one machine don't collide.
 
-   Version : constant := 10;
+   Version : constant := 11;
    --  The meta payload's version.
    --  1: a bare version byte, meaning only "this image covers everything".
    --  2: that byte followed by the module's export state.
@@ -44,6 +44,7 @@ package Leander.Images is
    --  10: as 9, with the source recorded by its simple name rather than
    --      its full name, so that an image survives its directory moving
    --      (rose#1560).
+   --  11: as 10, with the module's own foreign exports (ADR 0004).
    --  An image of any other version is ignored, and the source compiled.
 
    Class_Prefix     : constant String := "class:";
@@ -52,6 +53,7 @@ package Leander.Images is
    Fixity_Prefix    : constant String := "fixity:";
    Synonym_Prefix   : constant String := "synonym:";
    Meta_Prefix      : constant String := "__leander_meta__:";
+   Foreign_Export_Prefix : constant String := "foreign-export:";
 
    function Has_Prefix (S, Prefix : String) return Boolean
    is (S'Length >= Prefix'Length
@@ -129,6 +131,13 @@ package Leander.Images is
    --  before anything runs, so the values hold no trace of one, but a
    --  module that imports this one may name it.
 
+   function Encode_Foreign_Exports
+     (Env : Leander.Environment.Reference)
+      return Ada.Streams.Stream_Element_Array;
+   --  The foreign exports Env declares itself, by name, with their types
+   --  (ADR 0004). Those of the modules it imports travel in their own
+   --  images, and come in with the imports.
+
    type Contents is tagged private;
    --  An image's annotations, read but not applied.
 
@@ -165,7 +174,8 @@ package Leander.Images is
      with Pre => Item.Is_Valid;
    --  Declare in Env what the image says its module declares: data types,
    --  classes, instances, the types of its values, its export list and
-   --  re-exports; and add its fixity and synonyms to the process's tables.
+   --  re-exports, and its foreign exports; and add its fixity and
+   --  synonyms to the process's tables.
    --  Env's imports must already be in place, since a re-export names a
    --  key one of them brought.
 

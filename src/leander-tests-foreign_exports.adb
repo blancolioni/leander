@@ -1,9 +1,12 @@
+with Ada.Directories;
 with Ada.Exceptions;
 with Ada.Strings.Unbounded;
+with Ada.Text_IO;
 
 with Leander.Environment;
 with Leander.Errors;
 with Leander.Handles;
+with Leander.Images;
 with Leander.IO;
 with Leander.Parser;
 with Skit;
@@ -19,6 +22,7 @@ package body Leander.Tests.Foreign_Exports is
    procedure Test_Imported;
    procedure Test_Rejected;
    procedure Test_Forced;
+   procedure Test_Images;
 
    type Recording_IO is new Leander.IO.Local_IO_Type with null record;
    --  What a program writes to standard output goes to Recorded.
@@ -151,6 +155,7 @@ package body Leander.Tests.Foreign_Exports is
       Test_Imported;
       Test_Rejected;
       Test_Forced;
+      Test_Images;
    end Run_Tests;
 
    -----------------
@@ -193,6 +198,137 @@ package body Leander.Tests.Foreign_Exports is
       Handle.H.Set_IO (Leander.IO.Local_IO);
       Handle.Close;
    end Test_Forced;
+
+   -----------------
+   -- Test_Images --
+   -----------------
+
+   procedure Test_Images is
+      Cache     : constant String := "test_export_cache";
+      Sources   : constant String := "test_export_sources";
+      Lib_Path  : constant String := Sources & "/ImgExportLib.hs";
+      Main_Path : constant String := Sources & "/ImgExportMain.hs";
+      Old_Cache : constant String := Leander.Images.Cache_Directory;
+      LF        : constant Character := ASCII.LF;
+
+      procedure Write_Text (Path, Text : String);
+      procedure Forget;
+      procedure Clean;
+
+      function From_Cache (Module, Path : String) return Boolean
+      is (Leander.Parser.Image_Of_Module (Module) /= ""
+          and then Leander.Parser.Image_Of_Module (Module)
+            = Leander.Images.Cached_Image_Path (Module, Path));
+
+      -----------
+      -- Clean --
+      -----------
+
+      procedure Clean is
+      begin
+         if Ada.Directories.Exists (Cache) then
+            Ada.Directories.Delete_Tree (Cache);
+         end if;
+         if Ada.Directories.Exists (Sources) then
+            Ada.Directories.Delete_Tree (Sources);
+         end if;
+      end Clean;
+
+      ------------
+      -- Forget --
+      ------------
+
+      procedure Forget is
+      begin
+         Leander.Parser.Forget_Module ("ImgExportMain");
+         Leander.Parser.Forget_Module ("ImgExportLib");
+      end Forget;
+
+      ----------------
+      -- Write_Text --
+      ----------------
+
+      procedure Write_Text (Path, Text : String) is
+         File : Ada.Text_IO.File_Type;
+      begin
+         Ada.Directories.Create_Path
+           (Ada.Directories.Containing_Directory (Path));
+         Ada.Text_IO.Create (File, Ada.Text_IO.Out_File, Path);
+         Ada.Text_IO.Put (File, Text);
+         Ada.Text_IO.Close (File);
+      end Write_Text;
+
+   begin
+      Clean;
+      Write_Text (Lib_Path,
+                  "module ImgExportLib where" & LF
+                  & "type Spot = (Int, Int)" & LF
+                  & "foreign export skit ""corner"" corner :: Int -> [Spot]"
+                  & LF
+                  & "corner :: Int -> [Spot]" & LF
+                  & "corner n = [(n, n)]" & LF);
+      Write_Text (Main_Path,
+                  "module ImgExportMain where" & LF
+                  & "import ImgExportLib" & LF
+                  & "foreign export skit ""product"" times"
+                  & " :: Int -> Int -> IO Int" & LF
+                  & "times :: Int -> Int -> IO Int" & LF
+                  & "times x y = putStrLn ""times"" >> return (x * y)" & LF);
+      Leander.Images.Set_Cache_Directory (Cache);
+
+      Forget;
+      declare
+         H : Leander.Handle := Leander.Create (256 * 1024);
+      begin
+         H.Load_Module (Main_Path);
+         Test ("foreign export images: compiled the first time",
+               Leander.Parser.Image_Of_Module ("ImgExportMain") = "");
+         H.Cache_Images;
+         H.Close;
+      end;
+
+      Forget;
+      declare
+         H       : Leander.Handle := Leander.Create (256 * 1024);
+         Context : Leander.Parser.Parse_Context;
+      begin
+         H.Load_Module (Main_Path);
+         Test ("foreign export images: the module is built from its image",
+               From_Cache ("ImgExportMain", Main_Path));
+         Test ("foreign export images: and so is the one it imports",
+               From_Cache ("ImgExportLib", Lib_Path));
+
+         declare
+            Env : constant Leander.Environment.Reference :=
+                    Context.Load_Module (Main_Path);
+         begin
+            Check_Export (Env, "product", "ImgExportMain",
+                          "Int -> Int -> IO Int");
+            Check_Export (Env, "corner", "ImgExportLib",
+                          "Int -> [(Int,Int)]");
+            Test ("foreign export images: no others",
+                  Env.Foreign_Export_Names'Length = 2);
+         end;
+
+         --  The bindings came from the images, and still force their
+         --  results.
+         H.H.Set_IO (Recorder'Access);
+         Recorded := Null_Unbounded_String;
+         H.H.Evaluate_Export
+           ("product", [Skit.To_Object (6), Skit.To_Object (7)]);
+         Test ("foreign export images: a call", "42", H.H.Pop);
+         Test ("foreign export images: its effect, once",
+               "times" & LF, To_String (Recorded));
+         Test ("foreign export images: an imported export's call",
+               "", Call_Failure (H, "corner", [Skit.To_Object (3)]));
+         H.H.Set_IO (Leander.IO.Local_IO);
+         H.Close;
+      end;
+
+      Forget;
+      Leander.Images.Set_Cache_Directory (Old_Cache);
+      Clean;
+   end Test_Images;
 
    -------------------
    -- Test_Imported --

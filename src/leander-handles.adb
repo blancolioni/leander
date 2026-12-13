@@ -45,6 +45,8 @@ package body Leander.Handles is
    Fixity_Prefix    : String renames Leander.Images.Fixity_Prefix;
    Synonym_Prefix   : String renames Leander.Images.Synonym_Prefix;
    Meta_Prefix      : String renames Leander.Images.Meta_Prefix;
+   Foreign_Export_Prefix : String renames
+                             Leander.Images.Foreign_Export_Prefix;
 
    function Has_Prefix (S, Prefix : String) return Boolean
      renames Leander.Images.Has_Prefix;
@@ -412,7 +414,7 @@ package body Leander.Handles is
                     This.Env.Own_Instances;
 
       Extra_Count : constant Natural :=
-        Classes'Length + Data_Types_List'Length + Instances'Length + 3;
+        Classes'Length + Data_Types_List'Length + Instances'Length + 4;
 
       Exports : Skit.Handles.Images.Name_Array (1 .. Ids'Length + Extra_Count);
       Count   : Natural := 0;
@@ -420,6 +422,8 @@ package body Leander.Handles is
       Fixity_Name  : constant String := Fixity_Prefix & Module_Name;
       Synonym_Name : constant String := Synonym_Prefix & Module_Name;
       Meta_Name    : constant String := Meta_Prefix & Module_Name;
+      Foreign_Export_Name : constant String :=
+                              Foreign_Export_Prefix & Module_Name;
 
       function Annotation_Of (Export_Name : String)
         return Ada.Streams.Stream_Element_Array;
@@ -471,6 +475,8 @@ package body Leander.Handles is
             return Leander.Images.Encode_Fixities (This.Env.Name);
          elsif Export_Name = Synonym_Name then
             return Leander.Images.Encode_Synonyms (This.Env);
+         elsif Export_Name = Foreign_Export_Name then
+            return Leander.Images.Encode_Foreign_Exports (This.Env);
          elsif Has_Prefix (Export_Name, Class_Prefix) then
             return Leander.Core.Type_Classes.Serialize.Encode
               (Classes (Trailing_Index (Export_Name)));
@@ -624,6 +630,10 @@ package body Leander.Handles is
       This.Skit_Handle.Bind (Meta_Name, Skit.Combinators.I);
       Count := Count + 1;
       Exports (Count) := To_Unbounded_String (Meta_Name);
+
+      This.Skit_Handle.Bind (Foreign_Export_Name, Skit.Combinators.I);
+      Count := Count + 1;
+      Exports (Count) := To_Unbounded_String (Foreign_Export_Name);
 
       Skit.Handles.Images.Write
         (This.Skit_Handle, Path, Exports (1 .. Count), Module_Name,
