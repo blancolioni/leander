@@ -759,7 +759,13 @@ package body Leander.Handles is
       Process : not null access procedure (Name : String))
    is
    begin
+      --  A module built from its image has no values until they are
+      --  asked for, only the names it declares, so both are given. A name
+      --  can be in both.
       for Name of This.Env.Value_Names loop
+         Process (Leander.Names.To_String (Name));
+      end loop;
+      for Name of This.Env.Declared_Names loop
          Process (Leander.Names.To_String (Name));
       end loop;
    end Iterate_Names;
