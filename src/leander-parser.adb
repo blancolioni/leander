@@ -18,6 +18,7 @@ with Leander.Parser.Modules;
 
 with Leander.Resources;
 with Leander.Source_Records;
+with Leander.Sources;
 
 package body Leander.Parser is
 
@@ -544,8 +545,9 @@ package body Leander.Parser is
       return Leander.Environment.Reference
    is
       --  Keyed and opened by full name, so that the same file reached by
-      --  two relative paths is still one module.
-      Full : constant String := Ada.Directories.Full_Name (Path);
+      --  two relative paths is still one module. A supplied source's path
+      --  is its full name (#280).
+      Full : constant String := Leander.Sources.Full_Name (Path);
       Name : Ada.Strings.Unbounded.Unbounded_String;
       Env  : Leander.Environment.Reference;
       Errors_Before : constant Natural := Leander.Errors.Error_Count;
@@ -581,9 +583,15 @@ package body Leander.Parser is
       declare
          use Ada.Strings.Unbounded;
          Module   : constant String := To_String (Name);
-         Base     : constant String := Ada.Directories.Base_Name (Path);
+         Base     : constant String := Leander.Sources.Base_Name (Path);
          Identity : constant String := Identity_Of (Full);
-         Beside   : constant String := Leander.Images.Image_Path (Full);
+         Beside   : constant String :=
+                      (if Leander.Sources.Is_Supplied_Path (Full) then ""
+                       else Leander.Images.Image_Path (Full));
+         --  A supplied source is in no directory, so it has no image
+         --  beside it, only the image cache's.
+         From_Dir : constant String :=
+                      Leander.Sources.Containing_Directory (Full);
          Image    : Ada.Strings.Unbounded.Unbounded_String;
          --  The image Env was built from, if it was.
          From_Image : Boolean := False;
@@ -625,9 +633,10 @@ package body Leander.Parser is
             --  The image beside the source first, as an installed module
             --  has, then the image cache's (rose#1571).
             if not From_Source then
-               Env := Leander.Parser.Modules.Load_Image
-                 (Context, Module, Full, Beside,
-                  From_Dir => Ada.Directories.Containing_Directory (Full));
+               if Beside /= "" then
+                  Env := Leander.Parser.Modules.Load_Image
+                    (Context, Module, Full, Beside, From_Dir => From_Dir);
+               end if;
                if Env /= null then
                   Image := To_Unbounded_String (Beside);
                else
@@ -641,8 +650,7 @@ package body Leander.Parser is
                      then
                         Env := Leander.Parser.Modules.Load_Image
                           (Context, Module, Full, Cached,
-                           From_Dir =>
-                             Ada.Directories.Containing_Directory (Full));
+                           From_Dir => From_Dir);
                         if Env /= null then
                            Image := To_Unbounded_String (Cached);
                         end if;
@@ -654,8 +662,7 @@ package body Leander.Parser is
 
             if not From_Image then
                Env := Leander.Parser.Modules.Parse_Module
-                 (Context, Module,
-                  From_Dir => Ada.Directories.Containing_Directory (Full));
+                 (Context, Module, From_Dir => From_Dir);
             end if;
          exception
             when others =>
@@ -958,6 +965,11 @@ package body Leander.Parser is
       end Try;
 
    begin
+      --  A supplied source first, wherever the importer is (#280).
+      if Leander.Sources.Is_Supplied (Name) then
+         return Leander.Sources.Supplied_Path (Name);
+      end if;
+
       if From_Dir /= "" then
          declare
             Found : constant String := Try (From_Dir);

@@ -1,9 +1,8 @@
 with Ada.Characters.Latin_1;
 with Ada.Containers.Vectors;
-with Ada.Directories;
-with Ada.Streams.Stream_IO;
 
 with Leander.Errors;
+with Leander.Sources;
 with Leander.Parser.Lexer;
 
 package body Leander.Parser.Lexical is
@@ -79,7 +78,6 @@ package body Leander.Parser.Lexical is
    --  source. A Module source is a block, unless it starts with "module"
    --  or "{".
 
-   function Read_File (Name : String) return String;
    --  The contents of the file Name, with CR LF turned into LF.
 
    procedure Skip_To (Stop : Token_Set);
@@ -156,7 +154,8 @@ package body Leander.Parser.Lexical is
 
    procedure Open (Name : String) is
    begin
-      Push (Name, Read_File (Name), Module => True);
+      Push (Leander.Sources.Display_Name (Name), Leander.Sources.Read (Name),
+            Module => True);
    end Open;
 
    -----------------
@@ -190,47 +189,6 @@ package body Leander.Parser.Lexical is
 
       Sessions.Append (New_Session);
    end Push;
-
-   ---------------
-   -- Read_File --
-   ---------------
-
-   function Read_File (Name : String) return String is
-      use Ada.Streams.Stream_IO;
-      File : File_Type;
-   begin
-      Open (File, In_File, Name);
-
-      declare
-         Size   : constant Natural := Natural (Ada.Directories.Size (Name));
-         Raw    : String (1 .. Size);
-         Result : String (1 .. Size);
-         Last   : Natural := 0;
-      begin
-         String'Read (Stream (File), Raw);
-         Close (File);
-
-         for I in Raw'Range loop
-            if Raw (I) = Ada.Characters.Latin_1.CR
-              and then I < Raw'Last
-              and then Raw (I + 1) = Ada.Characters.Latin_1.LF
-            then
-               null;
-            else
-               Last := Last + 1;
-               Result (Last) := Raw (I);
-            end if;
-         end loop;
-
-         return Result (1 .. Last);
-      end;
-   exception
-      when others =>
-         if Is_Open (File) then
-            Close (File);
-         end if;
-         raise;
-   end Read_File;
 
    ----------
    -- Scan --

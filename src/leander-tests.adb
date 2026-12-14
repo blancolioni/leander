@@ -9,6 +9,7 @@ with Leander.Tests.Diagnostics;
 with Leander.Tests.Expressions;
 with Leander.Tests.Failures;
 with Leander.Tests.Bindings;
+with Leander.Tests.Supplied_Sources;
 with Leander.Tests.Foreign_Exports;
 with Leander.Tests.Inference;
 with Leander.Tests.Integration;
@@ -109,6 +110,7 @@ package body Leander.Tests is
       Leander.Tests.Modules.Run_Tests;
       Leander.Tests.Foreign_Exports.Run_Tests;
       Leander.Tests.Bindings.Run_Tests;
+      Leander.Tests.Supplied_Sources.Run_Tests;
       Leander.Syntax.Prune;
       Leander.Core.Prune;
       Ada.Text_IO.Put_Line

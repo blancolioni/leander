@@ -3,6 +3,7 @@ with Ada.Unchecked_Deallocation;
 
 with Leander.Errors;
 with Leander.Handles;
+with Leander.Sources;
 
 package body Leander is
 
@@ -407,6 +408,69 @@ package body Leander is
       end;
       return This.Diagnostics;
    end Load;
+
+   -------------------
+   -- Load_Supplied --
+   -------------------
+
+   function Load_Supplied
+     (This   : Handle'Class;
+      Module : String)
+      return Diagnostic_Array
+   is
+   begin
+      if not Leander.Sources.Is_Supplied (Module) then
+         return
+           [1 => (Position   => No_Position,
+                  Message    =>
+                    Ada.Strings.Unbounded.To_Unbounded_String
+                      ("no source is supplied for the module " & Module),
+                  Is_Warning => False)];
+      end if;
+      return This.Load (Leander.Sources.Supplied_Path (Module));
+   end Load_Supplied;
+
+   ------------
+   -- Supply --
+   ------------
+
+   function Supply
+     (This   : Handle'Class;
+      Text   : String;
+      Origin : String)
+      return String
+   is
+      pragma Unreferenced (This);
+      Module : constant String := Leander.Sources.Header_Module_Name (Text);
+   begin
+      if Module /= "" then
+         Leander.Sources.Supply (Module, Text, Origin);
+      end if;
+      return Module;
+   end Supply;
+
+   --------------
+   -- Withdraw --
+   --------------
+
+   procedure Withdraw
+     (This   : Handle'Class;
+      Module : String)
+   is
+      pragma Unreferenced (This);
+   begin
+      Leander.Sources.Withdraw (Module);
+   end Withdraw;
+
+   ------------------
+   -- Withdraw_All --
+   ------------------
+
+   procedure Withdraw_All (This : Handle'Class) is
+      pragma Unreferenced (This);
+   begin
+      Leander.Sources.Withdraw_All;
+   end Withdraw_All;
 
    -----------------
    -- Diagnostics --
