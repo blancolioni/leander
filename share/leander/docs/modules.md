@@ -170,6 +170,41 @@ Loading one module partway through another is safe — the lexer keeps its
 token state per open file — but `Parse_Context` has a single mutable
 environment, so it is saved and restored around each nested load.
 
+### Sources a host supplies
+
+A host can hand Leander a module's text, instead of a file (#280). Rose's
+trellis keeps its scripts as leaves of a settings tree, not as files.
+
+```ada
+Name : constant String := Handle.Supply (Text, Origin => "scripts/keys");
+Diagnostics : constant Leander.Diagnostic_Array :=
+  Handle.Load_Supplied (Name);
+```
+
+- **`Supply` reads the module's name from its header,** and returns it.
+  It returns "" for text with no module header, which supplies nothing.
+- **An import finds a supplied module first,** wherever the importer is,
+  then searches for a file as above. So a supplied module can stand in for
+  a file, or a library module, of the same name. A host supplies every
+  module before it loads any, so that they can import each other.
+- **Diagnostics name the source by its `Origin`,** with its line and
+  column.
+- **Supplying a module again replaces its text.** The next load of it, or
+  of a module that imports it, compiles it again, and a handle that has
+  the old one keeps it, as for a file that has changed (#194). `Withdraw`
+  forgets a supplied module, and `Withdraw_All` every one.
+- **Supplied sources are the process's,** as loaded modules are, so every
+  handle sees them.
+- **A supplied module has no image beside it,** since it is in no
+  directory, but the image cache keeps its image as it does a file's,
+  under the digest of its text. Unchanged text is not compiled again.
+
+`Leander.Sources` keeps the text. A supplied module's path is
+`supplied:` and its name as a file name would have it
+(`supplied:Layouts/Tall.hs`), and everything that reads a source, or its
+size, digest or name, asks `Leander.Sources` with the path, which answers
+for a file or for supplied text.
+
 ## Module images
 
 `--precompile M.hs` compiles M and writes `M.skix` beside it. That is a

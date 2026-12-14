@@ -11,6 +11,7 @@ with Leander.Data_Types.Serialize;
 with Leander.Names;
 with Leander.Parser;
 with Leander.Source_Records;
+with Leander.Sources;
 
 with Skit.Handles.Images;
 
@@ -557,7 +558,7 @@ package body Leander.Images is
       return Boolean
    is
    begin
-      return Ada.Directories.Exists (Source_Path)
+      return Leander.Sources.Exists (Source_Path)
         and then To_String (Item.Source)
                    = To_String
                        (Leander.Source_Records.Content_Record (Source_Path));

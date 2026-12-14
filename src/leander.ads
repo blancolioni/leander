@@ -182,6 +182,38 @@ package Leander is
    --  be loaded at all is one more error. Use the module only if
    --  Has_Errors is false.
 
+   function Supply
+     (This   : Handle'Class;
+      Text   : String;
+      Origin : String)
+      return String;
+   --  Make Text a module's source, to load with Load_Supplied and to
+   --  import by the module's name, in place of any file of that name
+   --  (#280). Returns the module's name, from its header, or "" if Text
+   --  has no module header, when nothing is supplied. Supplying a module
+   --  again replaces its text: the next load of it, or of a module that
+   --  imports it, compiles it again, and a handle that has it already
+   --  keeps the old one. Origin names the source in diagnostics, such as
+   --  the name the host keeps it under. Supplied sources are the
+   --  process's, as loaded modules are, so every handle sees them.
+
+   function Load_Supplied
+     (This   : Handle'Class;
+      Module : String)
+      return Diagnostic_Array;
+   --  As Load, for the module whose source was supplied. One error if no
+   --  source is supplied for Module.
+
+   procedure Withdraw
+     (This   : Handle'Class;
+      Module : String);
+   --  Forget the source supplied for Module, if there is one. A module
+   --  that imports it no longer finds it, unless there is a file of its
+   --  name.
+
+   procedure Withdraw_All (This : Handle'Class);
+   --  Forget every supplied source.
+
    function Diagnostics
      (This : Handle'Class)
       return Diagnostic_Array;

@@ -131,9 +131,11 @@ package Leander.Parser is
      (Name     : String;
       From_Dir : String)
       return String;
-   --  The source file holding module Name, or "" if there is none. Dots
-   --  become directory separators, so "Data.List" is "Data/List.hs" under
-   --  each searched directory in turn: From_Dir (when not ""), then each
+   --  The source file holding module Name, or "" if there is none. A
+   --  source the host supplied for Name comes first, wherever From_Dir is
+   --  (Leander.Sources, #280). Otherwise dots become directory
+   --  separators, so "Data.List" is "Data/List.hs" under each searched
+   --  directory in turn: From_Dir (when not ""), then each
    --  Add_Include_Path directory in order, then the installed modules
    --  directory. Exposed for testing the search order without loading.
 

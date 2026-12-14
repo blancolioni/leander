@@ -1,8 +1,8 @@
 with Ada.Calendar;
 with Ada.Directories;
-with Ada.Streams.Stream_IO;
 
 with Leander.Byte_Buffers;
+with Leander.Sources;
 
 package body Leander.Source_Records is
 
@@ -11,7 +11,13 @@ package body Leander.Source_Records is
    FNV_Prime : constant Digest := 16#0000_0100_0000_01B3#;
 
    function Contents_Digest (Path : String) return Digest;
-   --  The digest of the file at Path's contents.
+   --  The digest of the source at Path's contents (Leander.Sources).
+
+   function File_Record
+     (Source_Path : String)
+      return Ada.Streams.Stream_Element_Array;
+   --  Source_Record for a file: its full name, size and modification
+   --  time.
 
    ---------
    -- Add --
@@ -57,9 +63,8 @@ package body Leander.Source_Records is
    is
       W : Leander.Byte_Buffers.Writer;
    begin
-      W.Put_String (Ada.Directories.Simple_Name (Source_Path));
-      W.Put_U64
-        (Interfaces.Unsigned_64 (Ada.Directories.Size (Source_Path)));
+      W.Put_String (Leander.Sources.Simple_Name (Source_Path));
+      W.Put_U64 (Interfaces.Unsigned_64 (Leander.Sources.Size (Source_Path)));
       W.Put_U64 (Contents_Digest (Source_Path));
       return W.To_Bytes;
    end Content_Record;
@@ -69,25 +74,8 @@ package body Leander.Source_Records is
    ---------------------
 
    function Contents_Digest (Path : String) return Digest is
-      use Ada.Streams;
-      File   : Stream_IO.File_Type;
-      Buffer : Stream_Element_Array (1 .. 65_536);
-      Last   : Stream_Element_Offset;
-      Result : Digest := Empty_Digest;
    begin
-      Stream_IO.Open (File, Stream_IO.In_File, Path);
-      while not Stream_IO.End_Of_File (File) loop
-         Stream_IO.Read (File, Buffer, Last);
-         Result := Add (Result, Buffer (1 .. Last));
-      end loop;
-      Stream_IO.Close (File);
-      return Result;
-   exception
-      when others =>
-         if Stream_IO.Is_Open (File) then
-            Stream_IO.Close (File);
-         end if;
-         raise;
+      return Add (Empty_Digest, Leander.Sources.Contents (Path));
    end Contents_Digest;
 
    -------------------
@@ -95,6 +83,32 @@ package body Leander.Source_Records is
    -------------------
 
    function Source_Record
+     (Source_Path : String)
+      return Ada.Streams.Stream_Element_Array
+   is
+   begin
+      --  A supplied source has no time, and is known by its text instead
+      --  (#280).
+      if Leander.Sources.Is_Supplied_Path (Source_Path) then
+         declare
+            W : Leander.Byte_Buffers.Writer;
+         begin
+            W.Put_String (Source_Path);
+            W.Put_U64
+              (Interfaces.Unsigned_64 (Leander.Sources.Size (Source_Path)));
+            W.Put_U64 (Contents_Digest (Source_Path));
+            return W.To_Bytes;
+         end;
+      end if;
+
+      return File_Record (Source_Path);
+   end Source_Record;
+
+   -----------------
+   -- File_Record --
+   -----------------
+
+   function File_Record
      (Source_Path : String)
       return Ada.Streams.Stream_Element_Array
    is
@@ -116,6 +130,6 @@ package body Leander.Source_Records is
       W.Put_U8 (Day);
       W.Put_U64 (Interfaces.Unsigned_64 (Long_Long_Integer (Seconds / Tick)));
       return W.To_Bytes;
-   end Source_Record;
+   end File_Record;
 
 end Leander.Source_Records;
