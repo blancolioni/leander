@@ -1,6 +1,7 @@
 with Ada.Text_IO;
 with Ada.Unchecked_Conversion;
 with Interfaces;
+with Leander.Doubles;
 with Leander.Handles;
 with Leander.IO;
 with Skit.Combinators;
@@ -60,6 +61,59 @@ package body Leander.Primitives is
 
    overriding function Evaluate
      (This      : Integer_Evaluator;
+      User_Data : access Skit.User_Data_Interface'Class;
+      Arguments : Object_Array)
+      return Object;
+
+   type Double_Function is
+     (Add, Sub, Mul, Divide, Equal, Leq, Negate, From_Int, Truncate);
+   --  Arithmetic and comparison on Doubles (#85). Leander.Doubles says
+   --  what division by zero, infinities and NaNs do.
+
+   subtype Binary_Double_Function is Double_Function range Add .. Leq;
+
+   type Double_Evaluator (Fn : Double_Function) is
+     new Primitive_Evaluator_Interface with
+       record
+         null;
+       end record;
+
+   overriding function Argument_Count
+     (This : Double_Evaluator)
+      return Natural
+   is (if This.Fn in Binary_Double_Function then 2 else 1);
+
+   overriding function Argument_Modes
+     (This : Double_Evaluator)
+      return Argument_Mode_Array
+   is ([1 .. This.Argument_Count => Strict]);
+
+   overriding function Evaluate
+     (This      : Double_Evaluator;
+      User_Data : access Skit.User_Data_Interface'Class;
+      Arguments : Object_Array)
+      return Object;
+
+   type Show_Double_Evaluator is
+     new Primitive_Evaluator_Interface with
+       record
+         Machine : Skit.Handles.Handle;
+       end record;
+   --  #doubleShow x: the String that show gives for x. It builds a list,
+   --  so it needs the machine.
+
+   overriding function Argument_Count
+     (This : Show_Double_Evaluator)
+      return Natural
+   is (1);
+
+   overriding function Argument_Modes
+     (This : Show_Double_Evaluator)
+      return Argument_Mode_Array
+   is ([1 => Strict]);
+
+   overriding function Evaluate
+     (This      : Show_Double_Evaluator;
       User_Data : access Skit.User_Data_Interface'Class;
       Arguments : Object_Array)
       return Object;
@@ -208,6 +262,70 @@ package body Leander.Primitives is
       return This.Fn (Leander.Handles.Reference (User_Data),
                       Arguments);
    end Evaluate;
+
+   --------------
+   -- Evaluate --
+   --------------
+
+   pragma Validity_Checks (Off);
+   --  An infinity or a NaN is invalid data to -gnatVa.
+
+   overriding function Evaluate
+     (This      : Double_Evaluator;
+      User_Data : access Skit.User_Data_Interface'Class;
+      Arguments : Object_Array)
+      return Object
+   is
+      use Leander.Doubles;
+
+      function X return Long_Float is (To_Double (Arguments (1)));
+      function Y return Long_Float is (To_Double (Arguments (2)));
+      function Flag (Value : Boolean) return Object
+      is (Skit.To_Object (Integer'(if Value then 1 else 0)));
+   begin
+      return (case This.Fn is
+                 when Add      => From_Double (X + Y),
+                 when Sub      => From_Double (X - Y),
+                 when Mul      => From_Double (X * Y),
+                 when Divide   => From_Double (X / Y),
+                 when Equal    => Flag (X = Y),
+                 when Leq      => Flag (X <= Y),
+                 when Negate   => From_Double (-X),
+                 when From_Int =>
+                   From_Double (Long_Float (To_Integer (Arguments (1)))),
+                 when Truncate => Skit.To_Object (Truncate (X)));
+   end Evaluate;
+
+   --------------
+   -- Evaluate --
+   --------------
+
+   overriding function Evaluate
+     (This      : Show_Double_Evaluator;
+      User_Data : access Skit.User_Data_Interface'Class;
+      Arguments : Object_Array)
+      return Object
+   is
+      Text : constant String :=
+               Leander.Doubles.Show
+                 (Leander.Doubles.To_Double (Arguments (1)));
+      H    : Skit.Handles.Handle renames This.Machine;
+   begin
+      --  #cons c1 (#cons c2 ... K), built on the stack, where a collection
+      --  finds it.
+      for Ch of Text loop
+         H.Push (H.Lookup ("#cons"));
+         H.Push (Skit.To_Object (Character'Pos (Ch)));
+         H.Apply;
+      end loop;
+      H.Push (Skit.Combinators.K);
+      for Ch of Text loop
+         H.Apply;
+      end loop;
+      return H.Pop;
+   end Evaluate;
+
+   pragma Validity_Checks (On);
 
    ----------------------
    -- Evaluate_Putchar --
@@ -412,6 +530,33 @@ package body Leander.Primitives is
                    Handle.Primitive (Integer_Evaluator'(Fn => Shift_Left)));
       Handle.Bind ("#shiftR",
                    Handle.Primitive (Integer_Evaluator'(Fn => Shift_Right)));
+
+      Handle.Bind ("#doubleAdd",
+                   Handle.Primitive (Double_Evaluator'(Fn => Add)));
+      Handle.Bind ("#doubleSub",
+                   Handle.Primitive (Double_Evaluator'(Fn => Sub)));
+      Handle.Bind ("#doubleMul",
+                   Handle.Primitive (Double_Evaluator'(Fn => Mul)));
+      Handle.Bind ("#doubleDiv",
+                   Handle.Primitive (Double_Evaluator'(Fn => Divide)));
+      Handle.Bind ("#doubleNegate",
+                   Handle.Primitive (Double_Evaluator'(Fn => Negate)));
+      Handle.Bind ("#intToDouble",
+                   Handle.Primitive (Double_Evaluator'(Fn => From_Int)));
+      Handle.Bind ("#doubleToInt",
+                   Handle.Primitive (Double_Evaluator'(Fn => Truncate)));
+      Handle.Bind ("#doubleShow",
+                   Handle.Primitive
+                     (Show_Double_Evaluator'(Machine => Handle)));
+
+      --  Not #eq, which compares words: a NaN is not equal to itself, and
+      --  0.0 equals -0.0.
+      Handle.Bind ("#doubleEqual?",
+                   Handle.Primitive (Double_Evaluator'(Fn => Equal)));
+      Exec ("!#doubleEq \x.\y.#choose (#doubleEqual? x y) #false #true");
+      Handle.Bind ("#doubleLeq?",
+                   Handle.Primitive (Double_Evaluator'(Fn => Leq)));
+      Exec ("!#doubleLe \x.\y.#choose (#doubleLeq? x y) #false #true");
 
       Handle.Bind ("#putChar",
                    Handle.Primitive

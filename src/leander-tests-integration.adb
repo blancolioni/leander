@@ -2235,6 +2235,59 @@ package body Leander.Tests.Integration is
          "iwRoundTrip", "K",
          Handle);
 
+      --  The Double primitives (#85)
+
+      Test_Module
+        ("module: Double: arithmetic",
+         Test_Root & "test_75_doubles.hs",
+         "dbArith", "K",
+         Handle);
+      Test_Module
+        ("module: Double: equality and <=",
+         Test_Root & "test_75_doubles.hs",
+         "dbCompare", "K",
+         Handle);
+      Test_Module
+        ("module: Double: signed zeros",
+         Test_Root & "test_75_doubles.hs",
+         "dbZeros", "K",
+         Handle);
+      Test_Module
+        ("module: Double: infinities",
+         Test_Root & "test_75_doubles.hs",
+         "dbInfinity", "K",
+         Handle);
+      Test_Module
+        ("module: Double: NaN",
+         Test_Root & "test_75_doubles.hs",
+         "dbNotANumber", "K",
+         Handle);
+      Test_Module
+        ("module: Double: truncating to Int",
+         Test_Root & "test_75_doubles.hs",
+         "dbTruncate", "K",
+         Handle);
+      Test_Module
+        ("module: Double: show",
+         Test_Root & "test_75_doubles.hs",
+         "dbShow", "K",
+         Handle);
+      Test_Module
+        ("module: Double: show with an exponent",
+         Test_Root & "test_75_doubles.hs",
+         "dbShowExponent", "K",
+         Handle);
+      Test_Module
+        ("module: Double: show of infinities and NaN",
+         Test_Root & "test_75_doubles.hs",
+         "dbShowSpecial", "K",
+         Handle);
+      Test_Module
+        ("module: Double: show in bulk",
+         Test_Root & "test_75_doubles.hs",
+         "dbShowMany", "K",
+         Handle);
+
       --  MonadFail, and do binds of patterns that can fail (#180)
 
       Test_Module

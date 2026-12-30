@@ -27,6 +27,13 @@ alr build
 ./bin/leander --self-test
 ```
 
+Skit's object representation is set in [alire.toml](alire.toml): `NaN_Boxed_64` by default, or `Tagged_32`. CI tests both. gprbuild does not recompile everything when it changes, and the result silently mixes the two, so clean first:
+
+```bash
+alr exec -- gprclean -P skit/skit.gpr
+alr exec -- gprclean -P leander.gpr
+```
+
 There is no way to run a single named test suite from the CLI. Individual test suites are invoked from within [src/leander-tests.adb](src/leander-tests.adb) — to isolate one, temporarily comment out the others there and rebuild.
 
 ## Compiler Pipeline

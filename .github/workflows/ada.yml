@@ -9,8 +9,8 @@ on:
 jobs:
   build-representation:
     # Every build of Leander is tested with each of Skit's object
-    # representations (Skit's ADR 0001, option D; the Object_Representation
-    # variable in skit/alire.toml): Int is 30 bits in Tagged_32 and 32 in
+    # representations (Skit's ADR 0001, option D; set in alire.toml, where
+    # NaN_Boxed_64 is the default): Int is 30 bits in Tagged_32 and 32 in
     # NaN_Boxed_64, and code that depends on the width is tested in both
     # (#258).
     strategy:
@@ -44,9 +44,11 @@ jobs:
       run: alr toolchain
 
     - name: Choose the object representation
+      # alire.toml sets the default; the grep fails the job if the line to
+      # replace is not there.
       run: |
-        printf '\n[configuration.values]\nskit.Object_Representation = "%s"\n' \
-          "${{ matrix.representation }}" >> alire.toml
+        sed -i 's/^skit\.Object_Representation = .*/skit.Object_Representation = "${{ matrix.representation }}"/' alire.toml
+        grep -x 'skit.Object_Representation = "${{ matrix.representation }}"' alire.toml
 
     - name: Build Leander
       run: alr build

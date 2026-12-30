@@ -32,3 +32,10 @@ wl_lib = "~0.1.2"
 
 [[depends-on]]
 resources = "~0.1.0"
+
+# Skit's object representation (Skit's ADR 0001). NaN_Boxed_64 holds a
+# Double as a full IEEE double, and a 32-bit Int. Tagged_32 takes about half
+# the heap, but its Ints are 30-bit and its Doubles keep about 7 digits.
+# After changing it, clean both projects before building (see CLAUDE.md).
+[configuration.values]
+skit.Object_Representation = "NaN_Boxed_64"
