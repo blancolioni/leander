@@ -40,7 +40,7 @@ package body Leander.Export_Wrappers is
    function Forcer (T : Reference) return Tree is
    begin
       if T.Is_Constructor then
-         --  Int, Char, Bool, (): evaluated is wholly evaluated.
+         --  Int, Double, Char, Bool, (): evaluated is wholly evaluated.
          return Lambda ("%v", Seq (Var ("%v"), Var ("%v")));
 
       elsif T.Left.Is_Constructor and then Name_Of (T.Left) = "[]" then

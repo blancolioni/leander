@@ -89,8 +89,9 @@ foreign export skit "tall" tallLayout
   specification (section 5). This is how a script states its export's type
   without writing it out again: it is checked once its synonyms are
   expanded.
-- **The types a host can exchange** are `Int`, `Bool`, `Char`, `String`,
-  `()`, lists and tuples of these, and, as a result only, `IO` of these.
+- **The types a host can exchange** are `Int`, `Double`, `Bool`, `Char`,
+  `String`, `()`, lists and tuples of these, and, as a result only, `IO`
+  of these.
   An export's type is a function of such types, or one of them. Other
   types, such as a module's own data types or functions as arguments, are
   rejected: a host could neither build nor read them.

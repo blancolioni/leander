@@ -66,7 +66,7 @@ package body Leander.Host_Types is
    function Is_Host_Value (T : Reference) return Boolean is
    begin
       if T.Is_Constructor then
-         return Type_Name (T) in "Int" | "Char" | "Bool" | "()";
+         return Type_Name (T) in "Int" | "Double" | "Char" | "Bool" | "()";
       elsif Is_List (T) then
          return Is_Host_Value (T.Right);
       elsif Is_Tuple (T) then

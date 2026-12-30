@@ -2,7 +2,12 @@ with Ada.Strings.Fixed;
 with Ada.Strings.Unbounded;
 with Ada.Unchecked_Deallocation;
 
+with Leander.Doubles;
+
 package body Leander.Values is
+
+   pragma Validity_Checks (Off);
+   --  An infinity or a NaN is invalid data to -gnatVa.
 
    type Node (Kind : Value_Kind; Count : Natural) is
       record
@@ -12,6 +17,8 @@ package body Leander.Values is
                null;
             when Integer_Kind =>
                Integer_Value : Integer;
+            when Double_Kind =>
+               Double_Value : Long_Float;
             when Boolean_Kind =>
                Boolean_Value : Boolean;
             when Character_Kind =>
@@ -78,6 +85,9 @@ package body Leander.Values is
             return "()";
          when Integer_Kind =>
             return Img (To_Integer (Item));
+         when Double_Kind =>
+            return Leander.Doubles.Show
+              (Leander.Doubles.From_Double (To_Double (Item)));
          when Boolean_Kind =>
             return (if To_Boolean (Item) then "True" else "False");
          when Character_Kind =>
@@ -142,6 +152,13 @@ package body Leander.Values is
    function To_Character (Item : Value) return Character
    is (Item.Node.Character_Value);
 
+   ---------------
+   -- To_Double --
+   ---------------
+
+   function To_Double (Item : Value) return Long_Float
+   is (Item.Node.Double_Value);
+
    ----------------
    -- To_Integer --
    ----------------
@@ -171,6 +188,12 @@ package body Leander.Values is
                        Count         => 0,
                        References    => 1,
                        Integer_Value => Item)));
+
+   function To_Value (Item : Long_Float) return Value
+   is (Make (new Node'(Kind         => Double_Kind,
+                       Count        => 0,
+                       References   => 1,
+                       Double_Value => Item)));
 
    function To_Value (Item : Boolean) return Value
    is (Make (new Node'(Kind          => Boolean_Kind,

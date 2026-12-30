@@ -664,6 +664,7 @@ package body Leander.Handles is
    --  indirection, left where the machine updated a node in place:
    --
    --     Int, Char   an integer
+   --     Double      a float
    --     True        K
    --     False       K I
    --     ()          I
@@ -696,6 +697,10 @@ package body Leander.Handles is
    -----------------
    -- Call_Export --
    -----------------
+
+   pragma Validity_Checks (Off);
+   --  An argument or a result may be an infinity or a NaN, which is
+   --  invalid data to -gnatVa.
 
    function Call_Export
      (This      : in out Instance'Class;
@@ -756,6 +761,8 @@ package body Leander.Handles is
                Push (I);
             when Integer_Kind =>
                Push (Skit.To_Object (To_Integer (Item)));
+            when Double_Kind =>
+               Push (Leander.Doubles.From_Double (To_Double (Item)));
             when Character_Kind =>
                Push (Skit.To_Object (Character'Pos (To_Character (Item))));
             when Boolean_Kind =>
@@ -811,6 +818,8 @@ package body Leander.Handles is
                        then Kind (Item) = Integer_Kind
                          and then Long_Long_Integer (To_Integer (Item))
                                     in Skit.Min_Integer .. Skit.Max_Integer
+                       elsif Type_Image = "Double"
+                       then Kind (Item) = Double_Kind
                        elsif Type_Image = "Char"
                        then Kind (Item) = Character_Kind
                        elsif Type_Image = "Bool"
@@ -909,6 +918,10 @@ package body Leander.Handles is
                     and then Skip (Machine.Right (Y)) = I
                   then
                      return To_Value (False);
+                  end if;
+               elsif Type_Image = "Double" then
+                  if Skit.Is_Float (Y) then
+                     return To_Value (Leander.Doubles.To_Double (Y));
                   end if;
                elsif Skit.Is_Integer (Y) then
                   if Type_Image = "Int" then
@@ -1043,6 +1056,8 @@ package body Leander.Handles is
       Machine.Evaluate;
       return Read (Machine.Pop, Result);
    end Call_Export;
+
+   pragma Validity_Checks (On);
 
    ---------------------
    -- Evaluate_Export --
