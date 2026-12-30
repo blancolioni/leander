@@ -6,6 +6,7 @@ with Leander.Syntax;
 with Leander.Tests.Escapes;
 with Leander.Tests.Evaluation;
 with Leander.Tests.Diagnostics;
+with Leander.Tests.Doubles;
 with Leander.Tests.Expressions;
 with Leander.Tests.Failures;
 with Leander.Tests.Bindings;
@@ -106,6 +107,7 @@ package body Leander.Tests is
       Leander.Tests.Reload.Run_Tests;
       Leander.Tests.Repl.Run_Tests;
       Leander.Tests.Images.Run_Tests;
+      Leander.Tests.Doubles.Run_Tests;
 
       Leander.Tests.Modules.Run_Tests;
       Leander.Tests.Foreign_Exports.Run_Tests;

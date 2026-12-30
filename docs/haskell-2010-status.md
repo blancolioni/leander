@@ -157,10 +157,10 @@ Last checked against `f17c29c` (2026-10-09), by running each form through
 |---|---|---|
 | `Num` | ✅ | Instances for `Int` and `Ratio a`. `fromInteger` works, an `Integer` being an `Int` until #86. |
 | `Real`, `Integral`, `Fractional`, `RealFrac` | ✅ | As in the Report (#192). `Int` is `Real` and `Integral`; `Ratio a` is `Real`, `Fractional` and `RealFrac`. `toInteger` gives an `Integer`, which has no instances until #86, so it is only good for `fromInteger`; `toRational` gives a `Ratio Int`. |
-| `Floating`, `RealFloat` | ❌ | No floating point yet (#85). |
-| `Int` | ✅ | Machine integer; `minBound` is `-536870912`. |
+| `Floating`, `RealFloat` | ❌ | Absent. The machine has floating-point primitives, but no class uses them yet (#85). |
+| `Int` | ✅ | Machine integer, as wide as Skit's object representation allows: 30 bits in `Tagged_32`, the default, where `minBound` is `-536870912`, and 32 in `NaN_Boxed_64`. |
 | `Integer` (bignum) | ❌ | Not arbitrary precision. It appears only in `fromInteger`'s signature. |
-| `Float` / `Double` | ❌ | The type constructors exist and float literals are typed `Double`, but the value **rounds to an integer** and there are no instances, so no float arithmetic. |
+| `Float` / `Double` | ❌ | Not usable from Haskell yet: the type constructors exist and float literals are typed `Double`, but the value **rounds to an integer** and there are no instances. The machine's `Double` primitives are in place (#85): `#doubleAdd`, `#doubleSub`, `#doubleMul`, `#doubleDiv`, `#doubleNegate`, `#doubleEq`, `#doubleLe`, `#intToDouble`, `#doubleToInt` (truncates) and `#doubleShow` (the Report's format). Arithmetic is IEEE: `x/0` is an infinity and `0/0` a NaN, and nothing raises. Truncating a value past `Int`'s range wraps, and an infinity or a NaN truncates to 0. A `Double` is an IEEE double in `NaN_Boxed_64`, but has only a 22-bit mantissa and a single's range in `Tagged_32`. |
 | `Rational`, `Data.Ratio` | 🟡 | `Rational` is `Ratio Int` until #86, so a numerator or denominator past `Int`'s range overflows. Comparing two ratios multiplies each numerator by the other's denominator, so it overflows sooner (#192). `Data.Ratio` has `(%)`, `numerator`, `denominator` and `approxRational`. A ratio shows as `3 % 4`. No `Enum` instance. |
 | `Word` | ❌ | Absent. |
 | Overloaded numeric literals + defaulting | 🟡 | Integer literals are overloaded and default to `Int` (#82), and a `Fractional` type to `Rational` (#192), so `1/2` is a `Rational`. Floating literals still wait for #85. |
@@ -215,7 +215,7 @@ These are wrong answers or crashes in forms that are otherwise supported.
 
 ### Tier 3 — correctness cliffs (bigger, sequence together)
 
-7. **Real numeric literals: `Float`/`Double`.** Integer literals are overloaded and defaulted (#82), but floats still silently truncate to `Int`. Insert `fromRational` at floating literal sites (`Fractional`, `Integral`, `Real`, `RealFrac` and `Rational` landed in #192), add `Floating` and `RealFloat`, and add machine float support — this ties directly to **ADR 0001** (object representation / NaN-boxing). Extend **type defaulting** to the Report's `(Integer, Double)` and add the `default` declaration. An ambiguous type that defaulting cannot resolve is already rejected (#158).
+7. **Real numeric literals: `Float`/`Double`.** Integer literals are overloaded and defaulted (#82), but floats are still silently rounded to integers. Insert `fromRational` at floating literal sites (`Fractional`, `Integral`, `Real`, `RealFrac` and `Rational` landed in #192), and add `Floating` and `RealFloat`. The machine's arithmetic, comparison, conversion and show primitives for `Double` are in place; how precise a `Double` is depends on Skit's **ADR 0001** (object representation / NaN-boxing). Extend **type defaulting** to the Report's `(Integer, Double)` and add the `default` declaration. An ambiguous type that defaulting cannot resolve is already rejected (#158).
 8. **Enforce signature generality** (stop discarding the inferred-vs-declared check).
 
 ### Tier 4 — breadth when needed
