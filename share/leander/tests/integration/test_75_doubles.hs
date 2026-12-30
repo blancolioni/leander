@@ -1,8 +1,8 @@
 module test_75_doubles where
 
---  The machine's Double primitives (#85), imported directly: there are no
---  Double instances yet, and a floating literal is still rounded to an
---  integer, so every Double here is made from Ints. Each check holds in
+--  The machine's Double primitives (#85), imported directly rather than
+--  through the Prelude's instances, which test_76_double checks. Every
+--  Double here is made from Ints, so it tests no literals. Each check holds in
 --  both object representations; the ones that depend on the width are in
 --  Leander.Tests.Doubles.
 

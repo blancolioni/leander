@@ -148,6 +148,10 @@ and raises the predicate `Num a`. It compiles to
 `$method:Num:fromInteger`, which no module can shadow, or to the plain
 constant `n` when `a` turns out to be `Int`. Any other literal gets its
 intrinsic type: `Char`, `[Char]`, and `Double` for a floating literal.
+The Report's floating literal is `Fractional a => a`, meaning
+`fromRational r`, but until `Integer` is unbounded (#86) a `Rational`
+cannot hold most of them. It compiles to a constant, rounded to the
+machine's word.
 
 A type variable that only numeric classes constrain, and that the
 type never fixes, is defaulted (see *Defaulting* below).

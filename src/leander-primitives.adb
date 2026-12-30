@@ -66,9 +66,11 @@ package body Leander.Primitives is
       return Object;
 
    type Double_Function is
-     (Add, Sub, Mul, Divide, Equal, Leq, Negate, From_Int, Truncate);
+     (Add, Sub, Mul, Divide, Equal, Leq,
+      Negate, From_Int, Truncate, Whole);
    --  Arithmetic and comparison on Doubles (#85). Leander.Doubles says
-   --  what division by zero, infinities and NaNs do.
+   --  what division by zero, infinities and NaNs do. Truncate gives an
+   --  Int, and Whole the same as a Double, which has no limit.
 
    subtype Binary_Double_Function is Double_Function range Add .. Leq;
 
@@ -293,7 +295,8 @@ package body Leander.Primitives is
                  when Negate   => From_Double (-X),
                  when From_Int =>
                    From_Double (Long_Float (To_Integer (Arguments (1)))),
-                 when Truncate => Skit.To_Object (Truncate (X)));
+                 when Truncate => Skit.To_Object (Truncate (X)),
+                 when Whole    => From_Double (Whole_Part (X)));
    end Evaluate;
 
    --------------
@@ -545,6 +548,8 @@ package body Leander.Primitives is
                    Handle.Primitive (Double_Evaluator'(Fn => From_Int)));
       Handle.Bind ("#doubleToInt",
                    Handle.Primitive (Double_Evaluator'(Fn => Truncate)));
+      Handle.Bind ("#doubleWhole",
+                   Handle.Primitive (Double_Evaluator'(Fn => Whole)));
       Handle.Bind ("#doubleShow",
                    Handle.Primitive
                      (Show_Double_Evaluator'(Machine => Handle)));

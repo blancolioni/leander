@@ -19,6 +19,10 @@ package Leander.Core.Literals is
    function Is_Integer (This : Instance) return Boolean;
    --  An integer literal is overloaded: Num a => a, meaning fromInteger n.
 
+   function Is_Float (This : Instance) return Boolean;
+   --  A floating literal is a Double, rather than the Report's
+   --  Fractional a => a, until Rational can hold what one writes (#86).
+
    function Integer_Literal
      (Image : String)
       return Instance;
@@ -52,5 +56,8 @@ private
 
    function Is_Integer (This : Instance) return Boolean
    is (This.Tag = LInteger);
+
+   function Is_Float (This : Instance) return Boolean
+   is (This.Tag = LFloat);
 
 end Leander.Core.Literals;

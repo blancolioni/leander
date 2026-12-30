@@ -25,10 +25,16 @@ package Leander.Doubles is
    --  arithmetic does, and an infinity or a NaN is 0: what the Report's
    --  fromInteger (truncate X) comes to, where an Integer has no limit.
 
+   function Whole_Part (X : Long_Float) return Long_Float;
+   --  X rounded towards zero. An infinity or a NaN is itself.
+
    function Show (X : Long_Float) return String;
    --  X as Haskell's show writes it: the fewest digits that tell X from
    --  its neighbours in the word, as 0.1, 1.0e-2 or 1.0e7. X is a value
    --  that the word holds.
+
+   function Show (X : Skit.Object) return String;
+   --  For a caller compiled with -gnatVa, which can't pass an infinity.
 
    pragma Validity_Checks (On);
 

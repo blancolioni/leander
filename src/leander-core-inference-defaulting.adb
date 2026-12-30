@@ -22,9 +22,9 @@ package body Leander.Core.Inference.Defaulting is
        or else Class = "Bounded" or else Class = "Ix");
 
    --  The types tried, in order: default (Integer, Double) in the Report,
-   --  but Int stands in for Integer until #86, and there is no floating
-   --  point (#85), so a Fractional type defaults to the Prelude's
-   --  Rational, a Ratio Int (#192).  A type is tried only where it has an
+   --  but Int stands in for Integer until #86, and a Fractional type
+   --  still defaults to the Prelude's Rational, a Ratio Int (#192),
+   --  rather than to Double (#85).  A type is tried only where it has an
    --  instance of every class, so Rational is never chosen where Int will
    --  do.
    function Defaults return Leander.Core.Types.Type_Array
