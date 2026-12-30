@@ -111,6 +111,15 @@ package body Leander.Doubles is
       end if;
    end Show;
 
+   ----------
+   -- Show --
+   ----------
+
+   function Show (X : Skit.Object) return String is
+   begin
+      return Show (To_Double (X));
+   end Show;
+
    ---------------
    -- To_Digits --
    ---------------
@@ -234,5 +243,14 @@ package body Leander.Doubles is
          return Integer ((Whole - Low) mod Size + Low);
       end;
    end Truncate;
+
+   ----------------
+   -- Whole_Part --
+   ----------------
+
+   function Whole_Part (X : Long_Float) return Long_Float is
+   begin
+      return (if Is_Finite (X) then Long_Float'Truncation (X) else X);
+   end Whole_Part;
 
 end Leander.Doubles;

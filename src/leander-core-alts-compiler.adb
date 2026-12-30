@@ -1,4 +1,5 @@
 with Leander.Core.Expressions;
+with Leander.Core.Literals;
 with Leander.Core.Type_Classes;
 
 package body Leander.Core.Alts.Compiler is
@@ -45,10 +46,13 @@ package body Leander.Core.Alts.Compiler is
       Literal   : constant Boolean :=
                     (for some Alt of Alts =>
                        Alt.Pat.Is_Literal
-                       and then Alt.Pat.Literal.Is_Integer);
+                       and then (Alt.Pat.Literal.Is_Integer
+                                 or else Alt.Pat.Literal.Is_Float));
    begin
       --  Integer literal patterns at a type other than Int: they are
-      --  overloaded, so the type may be a variable here (#82).
+      --  overloaded, so the type may be a variable here (#82).  Or
+      --  floating literal patterns, at Double, perhaps with integer ones
+      --  among them (#85).
       if Literal
         and then not (Pat_Type.Is_Constructor
                       and then Pat_Type.Head = To_Conid ("Int"))
@@ -269,7 +273,8 @@ package body Leander.Core.Alts.Compiler is
                end loop;
             else
                --  (==) <Eq t> v (fromInteger <Num t> n) is a Bool, which
-               --  as a Scott encoding chooses between the two branches.
+               --  as a Scott encoding chooses between the two branches.  A
+               --  floating literal is a Double as it stands.
                declare
                   Eq_P  : constant Leander.Core.Predicates.Instance :=
                             Leander.Core.Predicates.Predicate
@@ -277,6 +282,22 @@ package body Leander.Core.Alts.Compiler is
                   Num_P : constant Leander.Core.Predicates.Instance :=
                             Leander.Core.Predicates.Predicate
                               (To_Conid ("Num"), This.Literal_Type);
+
+                  function Literal_Value
+                    (Lit : Leander.Core.Literals.Instance)
+                     return Tree
+                  is (if Lit.Is_Float
+                      then Lit.To_Calculus
+                      else Apply
+                        (Apply
+                           (Symbol
+                              (Leander.Core.Type_Classes.Method_Selector_Name
+                                 (To_Conid ("Num"),
+                                  To_Varid ("fromInteger"))),
+                            Leander.Core.Expressions.Dictionary
+                              (This.Env, Num_P)),
+                         Lit.To_Calculus));
+
                begin
                   for Cp of reverse This.Con_Pats loop
                      R :=
@@ -293,16 +314,7 @@ package body Leander.Core.Alts.Compiler is
                                       Leander.Core.Expressions.Dictionary
                                         (This.Env, Eq_P)),
                                    Symbol (V)),
-                                Apply
-                                  (Apply
-                                     (Symbol
-                                        (Leander.Core.Type_Classes
-                                         .Method_Selector_Name
-                                           (To_Conid ("Num"),
-                                            To_Varid ("fromInteger"))),
-                                      Leander.Core.Expressions.Dictionary
-                                        (This.Env, Num_P)),
-                                   Cp.Pat.Literal.To_Calculus)),
+                                Literal_Value (Cp.Pat.Literal)),
                              Cp.Expr.To_Calculus (This.Context, This.Env)),
                           R);
                   end loop;

@@ -2288,6 +2288,94 @@ package body Leander.Tests.Integration is
          "dbShowMany", "K",
          Handle);
 
+      --  Double's literals and instances (#85)
+
+      Test_Module
+        ("module: Double: literals",
+         Test_Root & "test_76_double.hs",
+         "doLiterals", "K",
+         Handle);
+      Test_Module
+        ("module: Double: literals out of range",
+         Test_Root & "test_76_double.hs",
+         "doLiteralRange", "K",
+         Handle);
+      Test_Module
+        ("module: Double: integer literals",
+         Test_Root & "test_76_double.hs",
+         "doIntegerLiteral", "K",
+         Handle);
+      Test_Module
+        ("module: Double: literal patterns",
+         Test_Root & "test_76_double.hs",
+         "doPatterns", "K",
+         Handle);
+      Test_Module
+        ("module: Double: nested literal patterns",
+         Test_Root & "test_76_double.hs",
+         "doNestedPatterns", "K",
+         Handle);
+      Test_Module
+        ("module: Double: Ord",
+         Test_Root & "test_76_double.hs",
+         "doOrd", "K",
+         Handle);
+      Test_Module
+        ("module: Double: a NaN is unordered",
+         Test_Root & "test_76_double.hs",
+         "doNaN", "K",
+         Handle);
+      Test_Module
+        ("module: Double: Num",
+         Test_Root & "test_76_double.hs",
+         "doNum", "K",
+         Handle);
+      Test_Module
+        ("module: Double: Fractional",
+         Test_Root & "test_76_double.hs",
+         "doFractional", "K",
+         Handle);
+      Test_Module
+        ("module: Double: Show",
+         Test_Root & "test_76_double.hs",
+         "doShow", "K",
+         Handle);
+      Test_Module
+        ("module: Double: RealFrac",
+         Test_Root & "test_76_double.hs",
+         "doRealFrac", "K",
+         Handle);
+      Test_Module
+        ("module: Double: the fraction of a large Double",
+         Test_Root & "test_76_double.hs",
+         "doBigFraction", "K",
+         Handle);
+      Test_Module
+        ("module: Double: toRational",
+         Test_Root & "test_76_double.hs",
+         "doRational", "K",
+         Handle);
+      Test_Module
+        ("module: Double: toRational there and back",
+         Test_Root & "test_76_double.hs",
+         "doRationalMany", "K",
+         Handle);
+      Test_Module
+        ("module: Double: Enum",
+         Test_Root & "test_76_double.hs",
+         "doEnum", "K",
+         Handle);
+      Test_Module
+        ("module: Double: a program",
+         Test_Root & "test_76_double.hs",
+         "doProgram", "K",
+         Handle);
+      Test_Output
+        ("module: Double: print",
+         Test_Root & "test_76_double.hs",
+         "3.7" & ASCII.LF & "4.7" & ASCII.LF
+         & "[0.25,0.5,0.75]" & ASCII.LF);
+
       --  MonadFail, and do binds of patterns that can fail (#180)
 
       Test_Module

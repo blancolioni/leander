@@ -1,7 +1,11 @@
 with Leander.Core.Qualifiers;
 with Leander.Core.Types;
+with Leander.Doubles;
 
 package body Leander.Core.Literals is
+
+   function Float_Constant (Image : String) return Leander.Calculus.Tree;
+   --  The Double that Image writes.
 
    function Make (Tag : Instance_Tag;
                   Image : String)
@@ -19,6 +23,35 @@ package body Leander.Core.Literals is
    begin
       return Make (LChar, Code'Image);
    end Character_Literal;
+
+   --------------------
+   -- Float_Constant --
+   --------------------
+
+   pragma Validity_Checks (Off);
+   --  Image can write a number too large for a Double, which is then an
+   --  infinity, and so invalid data to -gnatVa.
+
+   function Float_Constant (Image : String) return Leander.Calculus.Tree is
+      use Leander.Calculus;
+
+      Value : constant Long_Float :=
+                Leander.Doubles.To_Double
+                  (Leander.Doubles.From_Double (Long_Float'Value (Image)));
+      --  Rounded to the machine's word, as arithmetic rounds: Skit
+      --  truncates a constant that the word does not hold.
+   begin
+      if Value'Valid then
+         return Number (Value);
+      else
+         --  An infinity has no constant, so work it out.
+         return Apply
+           (Apply (Symbol ("#doubleDiv"), Number (Long_Float'(1.0))),
+            Number (Long_Float'(0.0)));
+      end if;
+   end Float_Constant;
+
+   pragma Validity_Checks (On);
 
    -------------------
    -- Float_Literal --
@@ -95,7 +128,7 @@ package body Leander.Core.Literals is
          when LChar =>
             return Number (Integer'Value (Image));
          when LFloat =>
-            return Number (Integer (Float'Value (Image)));
+            return Float_Constant (Image);
          when LInteger =>
             return Number (Integer'Value (Image));
          when LString =>

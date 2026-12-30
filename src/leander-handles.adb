@@ -24,6 +24,7 @@ with Leander.Core.Types;
 with Leander.Core.Tyvars;
 with Leander.Data_Types;
 with Leander.Data_Types.Serialize;
+with Leander.Doubles;
 with Leander.Environment.Prelude;
 with Leander.Host_Types;
 with Leander.Primitives;
@@ -1284,9 +1285,12 @@ package body Leander.Handles is
      (This : Instance'Class)
       return String
    is
+      Value : constant Skit.Object := This.Skit_Handle.Pop;
    begin
-      return This.Skit_Handle.Image
-        (This.Skit_Handle.Pop);
+      --  A Double as show writes it, where Skit's image is Ada's.
+      return (if Skit.Is_Float (Value)
+              then Leander.Doubles.Show (Value)
+              else This.Skit_Handle.Image (Value));
    end Pop;
 
    --------------------

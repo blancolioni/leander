@@ -271,6 +271,8 @@ package body Leander.Tests.Modules is
                    & "|IOResult|IOSuccess|IOFailure|unIO"  --  IO's result
                    & "|ioFailure"        --  runIO, for an uncaught IOError
                    & "|divZeroError"     --  Integral Int's, for a zero divisor
+                   & "|doubleConvergent"  --  Real Double's toRational
+                   & "|doubleToRational"
                    & "|runIO"            --  the driver's, for main (#256)
                    & "|IOErrorKind|IOUserError|MkIOError"  --  abstract IOError
                    & "|IOEOFError|IONoSuchThing|IOPermission"

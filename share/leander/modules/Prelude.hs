@@ -41,6 +41,18 @@ foreign import skit "#sub" #primIntSub :: Int -> Int -> Int
 foreign import skit "#div" #primIntDiv :: Int -> Int -> Int
 foreign import skit "#mod" #primIntMod :: Int -> Int -> Int
 
+foreign import skit "#doubleEq" #primDoubleEq :: Double -> Double -> Bool
+foreign import skit "#doubleLe" #primDoubleLeq :: Double -> Double -> Bool
+foreign import skit "#doubleAdd" #primDoubleAdd :: Double -> Double -> Double
+foreign import skit "#doubleSub" #primDoubleSub :: Double -> Double -> Double
+foreign import skit "#doubleMul" #primDoubleMul :: Double -> Double -> Double
+foreign import skit "#doubleDiv" #primDoubleDiv :: Double -> Double -> Double
+foreign import skit "#doubleNegate" #primDoubleNegate :: Double -> Double
+foreign import skit "#doubleToInt" #primDoubleToInt :: Double -> Int
+foreign import skit "#doubleWhole" #primDoubleWhole :: Double -> Double
+foreign import skit "#doubleShow" #primDoubleShow :: Double -> String
+foreign import skit "#intToDouble" #primIntToDouble :: Int -> Double
+
 foreign import skit "#seq" #primSeq :: a -> b -> b
 foreign import skit "#trace" #trace :: a -> a
 foreign import skit "#errorChar" #errorChar :: Char -> Int -> Int
@@ -805,7 +817,7 @@ either f g (Left x)  =  f x
 either f g (Right y) =  g y
 
 -- The rest of the numeric classes of the Report (section 6.4), without
--- Floating and RealFloat: there is no floating point yet.  Integer is an
+-- Floating and RealFloat, which are still to come (#85).  Integer is an
 -- Int until #86, and Rational is a Ratio Int.
 
 infixl 7 :%
@@ -898,6 +910,89 @@ instance Integral Int where
     quotRem x y = (quot x y, rem x y)
     divMod x y = (div x y, mod x y)
     toInteger = #primIntToInteger
+
+-- Double (#85).  Arithmetic is IEEE's: dividing by zero gives an infinity
+-- or a NaN.  A NaN is unequal to itself and unordered, so every comparison
+-- is given here: the defaults go by compare, which has no answer for one.
+instance Eq Double where
+    (==) = #primDoubleEq
+
+instance Ord Double where
+    (<=) = #primDoubleLeq
+    x < y = #primDoubleLeq x y && not (#primDoubleEq x y)
+    x >= y = #primDoubleLeq y x
+    x > y = #primDoubleLeq y x && not (#primDoubleEq x y)
+
+-- The sign is looked for in the text, as -0.0 has one too.
+instance Show Double where
+    showsPrec d x = let s = #primDoubleShow x
+                    in showParen (d > 6 && head s == '-') (showString s)
+
+-- abs (-0.0) is 0.0, and signum of a zero or a NaN is itself.
+instance Num Double where
+    (+) = #primDoubleAdd
+    (-) = #primDoubleSub
+    (*) = #primDoubleMul
+    negate = #primDoubleNegate
+    abs x = if x == 0.0 then 0.0 else if x < 0.0 then #primDoubleNegate x else x
+    signum x = if x > 0.0 then 1.0 else if x < 0.0 then #primDoubleNegate 1.0 else x
+    fromInteger n = #primIntToDouble (#primIntegerToInt n)
+
+instance Fractional Double where
+    (/) = #primDoubleDiv
+    fromRational (x :% y) = #primDoubleDiv (#primIntToDouble x) (#primIntToDouble y)
+
+-- Rational is a Ratio Int until #86, which cannot hold most Doubles: 0.1
+-- is really 3602879701896397 % 36028797018963968.  So this is the simplest
+-- continued fraction of x that is x again as a Double, 1 % 10 here, or the
+-- last whose terms fit.  A Double whose whole part does not fit an Int is
+-- an error.
+instance Real Double where
+    toRational x = if x < 0.0 then negate (doubleToRational (negate x))
+                   else doubleToRational x
+
+doubleToRational :: Double -> Rational
+doubleToRational x =
+    if x < 0.0 - #primIntToDouble #minInt
+    then doubleConvergent x x 0 1 1 0
+    else error "toRational: a Double out of Int's range"
+
+-- r is what is left of x to expand, and h' % k' and h % k are the last two
+-- convergents.  The limit leaves room for rounding in Tagged_32.
+doubleConvergent :: Double -> Double -> Int -> Int -> Int -> Int -> Rational
+doubleConvergent x r h' k' h k =
+    let a     = #primDoubleToInt r
+        limit = #primIntToDouble #maxInt / 2.0
+        fits p q = r * #primIntToDouble p + #primIntToDouble q < limit
+        h2    = a * h + h'
+        k2    = a * k + k'
+        rest  = r - #primDoubleWhole r
+    in if k /= 0 && not (fits h h' && fits k k') then h :% k
+       else if rest == 0.0 || #primIntToDouble h2 / #primIntToDouble k2 == x
+            then h2 :% k2
+       else doubleConvergent x (1.0 / rest) h k h2 k2
+
+-- The whole part wraps if it does not fit an Int, as Int arithmetic does;
+-- the fraction is right all the same.
+instance RealFrac Double where
+    properFraction x = (fromIntegral (#primDoubleToInt x), x - #primDoubleWhole x)
+    truncate x = fromIntegral (#primDoubleToInt x)
+
+-- As in the Report (section 6.3.4): a range goes up to half a step past
+-- its limit, so that rounding does not lose the last element.
+instance Enum Double where
+    succ x = x + 1.0
+    pred x = x - 1.0
+    toEnum = #primIntToDouble
+    fromEnum = #primDoubleToInt
+    enumFrom x = iterate (+ 1.0) x
+    enumFromThen x y = iterate (+ (y - x)) x
+    enumFromTo x z = takeWhile (<= z + 0.5) (iterate (+ 1.0) x)
+    enumFromThenTo x y z =
+        let step = y - x
+            end  = z + step / 2.0
+        in takeWhile (if y >= x then (<= end) else (>= end))
+                     (iterate (+ step) x)
 
 -- Dividing by zero is an error, as in GHC (#260).  The primitives do not
 -- check for it, so every Int division does, before calling them.

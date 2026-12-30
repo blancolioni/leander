@@ -54,6 +54,13 @@ package body Leander.Tests.Evaluation is
       Test ("putStr ""Hello, world!\n""", "IO ()", "I", Handle,
             Action => True);
 
+      --  Doubles (#85)
+      Test ("1.5", "Double", "1.5", Handle);
+      Test ("3.7 + 1", "Double", "4.7", Handle);
+      Test ("1 / 0.0", "Double", "Infinity", Handle);
+      Test ("0.0 / 0", "Double", "NaN", Handle);
+      Test ("fromIntegral (length [1,2,3]) / 2.0", "Double", "1.5", Handle);
+
       --  Expression signatures (#196).
       Test ("1 :: Int", "Int", "1", Handle);
       Test ("(1 :: Num a => a) + 2", "Num a => a", "3", Handle);
