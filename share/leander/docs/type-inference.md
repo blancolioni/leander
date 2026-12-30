@@ -215,8 +215,11 @@ ever will: it isn't in the binding's type or the environment
 - all of them are standard classes.
 
 It becomes the first default type that is an instance of every one of
-them. That is `Int` for now; the Report's `(Integer, Double)` waits for
-#86 and #85. Defaulting runs where a binding group is generalised, for
+them. The default types are `Int` and then `Double`; the Report has
+`Integer` first, which waits for #86. A module's `default` declaration
+gives others, for that module only: the parser checks that each is an
+instance of `Num`, and `Elaborate` gives them to each inference context
+it makes (`Set_Default_Types`). Defaulting runs where a binding group is generalised, for
 explicit bindings too, and on a top-level expression. An expression
 that is to be *evaluated* defaults every such variable, even one its
 type mentions: `1 + 2` runs as an `Int`.

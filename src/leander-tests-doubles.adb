@@ -1,6 +1,9 @@
 with Ada.Directories;
 with Ada.Exceptions;
 with Ada.Strings.Unbounded;
+with Ada.Unchecked_Conversion;
+
+with Interfaces;
 
 with Leander.Doubles;
 
@@ -25,6 +28,9 @@ package body Leander.Tests.Doubles is
       Narrow : String);
    --  X, held in a word, is shown as Wide in the 64-bit word and as
    --  Narrow in the 32-bit one.
+
+   procedure Test_Value;
+   --  Value is the nearest Double, and reads back what Show writes.
 
    procedure Test_Images;
    --  A module image holds every kind of Double.
@@ -77,6 +83,7 @@ package body Leander.Tests.Doubles is
          Test ("Double: an Int is not taken for a Double", Caught);
       end;
 
+      Test_Value;
       Test_Images;
    exception
       when E : others =>
@@ -144,5 +151,80 @@ package body Leander.Tests.Doubles is
       Test ("Double: show " & Expected,
             Expected, Leander.Doubles.Show (Held (X)));
    end Test_Show;
+
+   ----------------
+   -- Test_Value --
+   ----------------
+
+   procedure Test_Value is
+      use type Interfaces.Unsigned_64;
+
+      function To_Double is
+        new Ada.Unchecked_Conversion (Interfaces.Unsigned_64, Long_Float);
+
+      procedure Check (Image, Wide, Narrow : String);
+      --  The Value of Image is shown as Wide in the 64-bit word and as
+      --  Narrow in the 32-bit one.
+
+      -----------
+      -- Check --
+      -----------
+
+      procedure Check (Image, Wide, Narrow : String) is
+         X : constant Long_Float := Leander.Doubles.Value (Image);
+      begin
+         Test ("Double: value of " & Image,
+               (if Wide_Word then Wide else Narrow),
+               Leander.Doubles.Show (X));
+         Test ("Double: the word holds the value of " & Image,
+               X = Held (X));
+      end Check;
+
+      Bits  : Interfaces.Unsigned_64 := 16#9E37_79B9_7F4A_7C15#;
+      Wrong : Natural := 0;
+   begin
+      Check ("0.1", "0.1", "0.1");
+      Check ("000.0e5", "0.0", "0.0");
+      Check ("1000", "1000.0", "1000.0");
+      Check ("0.00123E+2", "0.123", "0.123");
+
+      --  Halfway between 1 and the next double, to the even one, and a
+      --  little over halfway. In the 32-bit word both are 1.
+      Check ("1.00000000000000011102230246251565404236316680908203125",
+             "1.0", "1.0");
+      Check ("1.00000000000000011102230246251565404236316680908203126",
+             "1.0000000000000002", "1.0");
+      Check ("9007199254740993", "9.007199254740992e15", "9.0072e15");
+
+      --  The ends of the range, and past them.
+      Check ("1.7976931348623157e308", "1.7976931348623157e308",
+             "Infinity");
+      Check ("1.7976931348623159e308", "Infinity", "Infinity");
+      Check ("3.5e38", "3.5e38", "Infinity");
+      Check ("5e-324", "5.0e-324", "0.0");
+      Check ("2.4e-324", "0.0", "0.0");
+      Check ("1e99999999999", "Infinity", "Infinity");
+      Check ("1e-99999999999", "0.0", "0.0");
+
+      for I in 1 .. 2_000 loop
+         Bits := Bits xor Interfaces.Shift_Left (Bits, 13);
+         Bits := Bits xor Interfaces.Shift_Right (Bits, 7);
+         Bits := Bits xor Interfaces.Shift_Left (Bits, 17);
+         declare
+            X : constant Long_Float :=
+                  Held (abs (if I mod 2 = 0 or else not Wide_Word
+                             then Long_Float (Bits mod 2 ** 40)
+                                  * 2.0 ** (Integer (Bits mod 200) - 140)
+                             else To_Double (Bits)));
+         begin
+            if X'Valid
+              and then Leander.Doubles.Value (Leander.Doubles.Show (X)) /= X
+            then
+               Wrong := Wrong + 1;
+            end if;
+         end;
+      end loop;
+      Test ("Double: value of show", Wrong = 0);
+   end Test_Value;
 
 end Leander.Tests.Doubles;

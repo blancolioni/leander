@@ -1,6 +1,7 @@
 with Ada.Containers.Doubly_Linked_Lists;
 with Ada.Containers.Indefinite_Hashed_Maps;
 with Ada.Containers.Indefinite_Hashed_Sets;
+with Ada.Containers.Vectors;
 with Ada.Strings.Hash;
 with Ada.Strings.Unbounded;
 with Leander.Core.Alts;
@@ -108,6 +109,12 @@ package body Leander.Environment is
 
    type Key_Maps is array (Export_Space) of String_Maps.Map;
 
+   type Nullable_Type_Reference is
+     access constant Leander.Core.Types.Instance'Class;
+
+   package Default_Type_Vectors is
+     new Ada.Containers.Vectors (Positive, Nullable_Type_Reference);
+
    type Instance is new Abstraction with
       record
          Name                  : Leander.Names.Leander_Name;
@@ -128,7 +135,11 @@ package body Leander.Environment is
          Linked                : Name_Sets.Set;
          Synonyms              : String_Maps.Map;
          Foreign_Exports       : Foreign_Export_Maps.Map;
+         Has_Defaults          : Boolean := False;
+         Defaults              : Default_Type_Vectors.Vector;
       end record;
+      --  Defaults holds the types of this module's default declaration,
+      --  if it Has_Defaults.
       --  Foreign_Exports holds this module's foreign exports and those of
       --  the modules it imports, by the name a host looks them up by.
       --  Origins maps a bare key an import inserted to the key its
@@ -292,6 +303,10 @@ package body Leander.Environment is
    overriding function Foreign_Export_Names
      (This : Instance)
       return Leander.Names.Name_Array;
+
+   overriding procedure Set_Default_Types
+     (This  : in out Instance;
+      Types : Leander.Core.Types.Type_Array);
 
    overriding procedure Set_Scheme
      (This   : in out Instance;
@@ -1077,6 +1092,10 @@ package body Leander.Environment is
         (Class : Leander.Core.Type_Classes.Reference;
          Inst  : Instance_Record);
 
+      procedure Set_Defaulting
+        (To : in out Leander.Core.Inference.Inference_Context);
+      --  Default To's ambiguous types as this module says.
+
       ------------------------
       -- Elaborate_Instance --
       ------------------------
@@ -1387,6 +1406,7 @@ package body Leander.Environment is
                         New_Bindings := Builder.Get_Binding_Group;
                      end;
 
+                     Set_Defaulting (Inst_Context);
                      Leander.Core.Binding_Groups.Inference.Infer
                        (Inst_Context, New_Bindings);
 
@@ -1670,7 +1690,29 @@ package body Leander.Environment is
                   end;
       end Elaborate_Instance;
 
+      --------------------
+      -- Set_Defaulting --
+      --------------------
+
+      procedure Set_Defaulting
+        (To : in out Leander.Core.Inference.Inference_Context)
+      is
+         Types : Leander.Core.Types.Type_Array
+           (1 .. Natural (This.Defaults.Length)) :=
+             [others => Leander.Core.Types.T_Int];
+      begin
+         To.Set_Defaulting_Classes (This'Unchecked_Access);
+         if This.Has_Defaults then
+            for I in Types'Range loop
+               Types (I) :=
+                 Leander.Core.Types.Reference (This.Defaults.Element (I));
+            end loop;
+            To.Set_Default_Types (Types);
+         end if;
+      end Set_Defaulting;
+
    begin
+      Set_Defaulting (Context);
       --  So that an explicit binding's body is checked against its
       --  declared context.
       Context.Set_Class_Environment (This'Unchecked_Access);
@@ -1779,6 +1821,7 @@ package body Leander.Environment is
                   begin
                      Builder.Add_Explicit_Bindings ([Explicit]);
                      Group := Builder.Get_Binding_Group;
+                     Set_Defaulting (Method_Context);
                      Leander.Core.Binding_Groups.Inference.Infer
                        (Method_Context, Group);
                      Explicit.Update_Type (Method_Context);
@@ -2101,6 +2144,22 @@ package body Leander.Environment is
            Leander.Core.Schemes.Quantify
              (Signature.Get_Tyvars, [], Signature));
    end Foreign_Import;
+
+   -----------------------
+   -- Set_Default_Types --
+   -----------------------
+
+   overriding procedure Set_Default_Types
+     (This  : in out Instance;
+      Types : Leander.Core.Types.Type_Array)
+   is
+   begin
+      This.Has_Defaults := True;
+      This.Defaults.Clear;
+      for T of Types loop
+         This.Defaults.Append (Nullable_Type_Reference (T));
+      end loop;
+   end Set_Default_Types;
 
    -----------------
    -- Set_Scheme --

@@ -35,11 +35,9 @@ package body Leander.Core.Literals is
    function Float_Constant (Image : String) return Leander.Calculus.Tree is
       use Leander.Calculus;
 
-      Value : constant Long_Float :=
-                Leander.Doubles.To_Double
-                  (Leander.Doubles.From_Double (Long_Float'Value (Image)));
-      --  Rounded to the machine's word, as arithmetic rounds: Skit
-      --  truncates a constant that the word does not hold.
+      Value : constant Long_Float := Leander.Doubles.Value (Image);
+      --  Rounded to the machine's word: Skit truncates a constant that the
+      --  word does not hold.
    begin
       if Value'Valid then
          return Number (Value);

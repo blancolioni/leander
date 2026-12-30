@@ -31,6 +31,30 @@ package Leander.Core.Inference is
      (This : Inference_Context)
       return Class_Environment_Reference;
 
+   procedure Set_Default_Types
+     (This  : in out Inference_Context;
+      Types : Leander.Core.Types.Type_Array);
+   --  What an ambiguous numeric type may be, in order of preference: a
+   --  module's default declaration (Haskell 2010, section 4.3.4).
+
+   procedure Set_Defaulting_Classes
+     (This    : in out Inference_Context;
+      Classes : Class_Environment_Reference);
+   --  The classes that decide which of the default types have the
+   --  instances needed, for a context with no Class_Environment.
+
+   function Default_Types
+     (This : Inference_Context)
+      return Leander.Core.Types.Type_Array;
+   --  The Report's (Integer, Double) unless Set_Default_Types says
+   --  otherwise, with Int standing in for Integer until #86.
+
+   function Defaulting_Classes
+     (This : Inference_Context)
+      return Class_Environment_Reference;
+   --  Class_Environment, or without that what Set_Defaulting_Classes was
+   --  given.
+
    procedure Save_Type_Env
      (This : in out Inference_Context);
 
@@ -158,6 +182,9 @@ private
      new Leander.Core.Typeable.Maps
        (Nullable_Type_Reference);
 
+   package Type_Lists is
+     new Ada.Containers.Doubly_Linked_Lists (Nullable_Type_Reference);
+
    package Env_Stacks is
      new Ada.Containers.Doubly_Linked_Lists
        (Leander.Core.Type_Env.Reference,
@@ -181,7 +208,15 @@ private
          Predicates    : Predicate_Lists.List := [];
          Classes       : Class_Environment_Reference;
          Rejected      : Boolean := False;
+         Has_Defaults  : Boolean := False;
+         Defaults      : Type_Lists.List;
+         Default_Classes : Class_Environment_Reference;
       end record;
+
+   function Defaulting_Classes
+     (This : Inference_Context)
+      return Class_Environment_Reference
+   is (if This.Classes /= null then This.Classes else This.Default_Classes);
 
    function Rejected (This : Inference_Context) return Boolean
    is (This.Rejected);

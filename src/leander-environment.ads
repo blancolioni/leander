@@ -219,6 +219,15 @@ package Leander.Environment is
       is abstract;
    --  Every export of This, its imports' included, in no particular order.
 
+   procedure Set_Default_Types
+     (This  : in out Abstraction;
+      Types : Leander.Core.Types.Type_Array)
+   is abstract;
+   --  This module's default declaration (Haskell 2010, section 4.3.4),
+   --  which Elaborate resolves its ambiguous types by.  It says nothing
+   --  about any other module, nor about an expression evaluated in this
+   --  one, so an image does not carry it.
+
    procedure Set_Scheme
      (This   : in out Abstraction;
       Name   : String;

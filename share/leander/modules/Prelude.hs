@@ -4,6 +4,7 @@ module Prelude
     Applicative(..), Bounded(..), Enum(..), Eq(..), Functor(..),
     Monad(..), MonadFail(..), Num(..), Ord(..), Read(..), Show(..),
     Real(..), Integral(..), Fractional(..), RealFrac(..),
+    Floating(..), RealFloat(..),
     Ratio(..), Rational, all, and, any,
     appendFile, asTypeOf, break, catch, concat, concatMap, const, curry,
     cycle, drop, dropWhile, either, elem, error, even,
@@ -50,6 +51,30 @@ foreign import skit "#doubleDiv" #primDoubleDiv :: Double -> Double -> Double
 foreign import skit "#doubleNegate" #primDoubleNegate :: Double -> Double
 foreign import skit "#doubleToInt" #primDoubleToInt :: Double -> Int
 foreign import skit "#doubleWhole" #primDoubleWhole :: Double -> Double
+foreign import skit "#doubleExp" #primDoubleExp :: Double -> Double
+foreign import skit "#doubleLog" #primDoubleLog :: Double -> Double
+foreign import skit "#doubleSqrt" #primDoubleSqrt :: Double -> Double
+foreign import skit "#doubleSin" #primDoubleSin :: Double -> Double
+foreign import skit "#doubleCos" #primDoubleCos :: Double -> Double
+foreign import skit "#doubleTan" #primDoubleTan :: Double -> Double
+foreign import skit "#doubleAsin" #primDoubleAsin :: Double -> Double
+foreign import skit "#doubleAcos" #primDoubleAcos :: Double -> Double
+foreign import skit "#doubleAtan" #primDoubleAtan :: Double -> Double
+foreign import skit "#doubleSinh" #primDoubleSinh :: Double -> Double
+foreign import skit "#doubleCosh" #primDoubleCosh :: Double -> Double
+foreign import skit "#doubleTanh" #primDoubleTanh :: Double -> Double
+foreign import skit "#doubleAsinh" #primDoubleAsinh :: Double -> Double
+foreign import skit "#doubleAcosh" #primDoubleAcosh :: Double -> Double
+foreign import skit "#doubleAtanh" #primDoubleAtanh :: Double -> Double
+foreign import skit "#doublePower" #primDoublePower :: Double -> Double -> Double
+foreign import skit "#doubleAtan2" #primDoubleAtan2 :: Double -> Double -> Double
+foreign import skit "#doubleScale" #primDoubleScale :: Double -> Int -> Double
+foreign import skit "#doubleExponent" #primDoubleExponent :: Double -> Int
+foreign import skit "#doubleDigits" #doubleDigits :: Int
+foreign import skit "#doubleMinExponent" #doubleMinExponent :: Int
+foreign import skit "#doubleMaxExponent" #doubleMaxExponent :: Int
+foreign import skit "#doubleChar" #primDoubleChar :: Char -> Int -> Int
+foreign import skit "#doubleRead" #primDoubleRead :: Int -> Double
 foreign import skit "#doubleShow" #primDoubleShow :: Double -> String
 foreign import skit "#intToDouble" #primIntToDouble :: Int -> Double
 
@@ -816,9 +841,8 @@ either               :: (a -> c) -> (b -> c) -> Either a b -> c
 either f g (Left x)  =  f x  
 either f g (Right y) =  g y
 
--- The rest of the numeric classes of the Report (section 6.4), without
--- Floating and RealFloat, which are still to come (#85).  Integer is an
--- Int until #86, and Rational is a Ratio Int.
+-- The rest of the numeric classes of the Report (section 6.4).  Integer
+-- is an Int until #86, and Rational is a Ratio Int.
 
 infixl 7 :%
 
@@ -875,6 +899,55 @@ class (Real a, Fractional a) => RealFrac a where
                  in if snd nr > 0 then fst nr + 1 else fst nr
     floor x    = let nr = properFraction x
                  in if snd nr < 0 then fst nr - 1 else fst nr
+
+class Fractional a => Floating a where
+    pi                  :: a
+    exp, log, sqrt      :: a -> a
+    (**), logBase       :: a -> a -> a
+    sin, cos, tan       :: a -> a
+    asin, acos, atan    :: a -> a
+    sinh, cosh, tanh    :: a -> a
+    asinh, acosh, atanh :: a -> a
+
+        -- Minimal complete definition: pi, exp, log, sin, cos, sinh, cosh,
+        -- asin, acos, atan, asinh, acosh, atanh
+    x ** y      = exp (log x * y)
+    logBase x y = log y / log x
+    sqrt x      = x ** (1 / 2)
+    tan x       = sin x / cos x
+    tanh x      = sinh x / cosh x
+
+-- Without decodeFloat until #86: a Double's 53-bit mantissa does not fit
+-- an Int.  So exponent, significand and scaleFloat, which the Report
+-- defines by it, are left to the instance.
+class (RealFrac a, Floating a) => RealFloat a where
+    floatRadix                     :: a -> Integer
+    floatDigits                    :: a -> Int
+    floatRange                     :: a -> (Int, Int)
+    encodeFloat                    :: Integer -> Int -> a
+    exponent                       :: a -> Int
+    significand                    :: a -> a
+    scaleFloat                     :: Int -> a -> a
+    isNaN, isInfinite              :: a -> Bool
+    isDenormalized, isNegativeZero :: a -> Bool
+    isIEEE                         :: a -> Bool
+    atan2                          :: a -> a -> a
+
+        -- Minimal complete definition: all but encodeFloat, significand
+        -- and atan2
+    encodeFloat m n = scaleFloat n (fromInteger m)
+    significand x   = scaleFloat (negate (exponent x)) x
+    atan2 y x
+      | x > 0                               = atan (y / x)
+      | x == 0 && y > 0                     = pi / 2
+      | x < 0 && y > 0                      = pi + atan (y / x)
+      | (x <= 0 && y < 0)
+        || (x < 0 && isNegativeZero y)
+        || (isNegativeZero x && isNegativeZero y)
+                                            = negate (atan2 (negate y) x)
+      | y == 0 && (x < 0 || isNegativeZero x) = pi
+      | x == 0 && y == 0                    = y
+      | otherwise                           = x + y
 
 -- Standard numeric types.  The data declarations for these types cannot  
 -- be expressed directly in Haskell since the constructor lists would be  
@@ -977,6 +1050,40 @@ doubleConvergent x r h' k' h k =
 instance RealFrac Double where
     properFraction x = (fromIntegral (#primDoubleToInt x), x - #primDoubleWhole x)
     truncate x = fromIntegral (#primDoubleToInt x)
+
+-- The C library's functions: outside its domain, one gives a NaN.
+instance Floating Double where
+    pi = 3.141592653589793
+    exp = #primDoubleExp
+    log = #primDoubleLog
+    sqrt = #primDoubleSqrt
+    (**) = #primDoublePower
+    sin = #primDoubleSin
+    cos = #primDoubleCos
+    tan = #primDoubleTan
+    asin = #primDoubleAsin
+    acos = #primDoubleAcos
+    atan = #primDoubleAtan
+    sinh = #primDoubleSinh
+    cosh = #primDoubleCosh
+    tanh = #primDoubleTanh
+    asinh = #primDoubleAsinh
+    acosh = #primDoubleAcosh
+    atanh = #primDoubleAtanh
+
+-- An infinity less itself is a NaN, and anything finite is 0.
+instance RealFloat Double where
+    floatRadix _ = #primIntToInteger 2
+    floatDigits _ = #doubleDigits
+    floatRange _ = (#doubleMinExponent, #doubleMaxExponent)
+    exponent = #primDoubleExponent
+    scaleFloat n x = #primDoubleScale x n
+    isNaN x = not (#primDoubleEq x x)
+    isInfinite x = x == x && x - x /= 0.0
+    isDenormalized x = x /= 0.0 && #primDoubleExponent x < #doubleMinExponent
+    isNegativeZero x = x == 0.0 && 1.0 / x < 0.0
+    isIEEE _ = #doubleDigits == 53
+    atan2 = #primDoubleAtan2
 
 -- As in the Report (section 6.3.4): a range goes up to half a step past
 -- its limit, so that rounding does not lose the last element.
@@ -1579,7 +1686,7 @@ isAlphaNum :: Char -> Bool
 isAlphaNum c = isAlpha c || isDecDigit c
 
 -- A number with an optional minus sign in front, as reads finds it.
-readSigned :: ReadS Int -> ReadS Int
+readSigned :: Num a => ReadS a -> ReadS a
 readSigned readPos = readParen False read'
     where read' r  = read'' r
                      ++ (do s <- readToken "-" r
@@ -1595,6 +1702,25 @@ readDec s = if null ds then [] else [(readDecimal ds, dropWhile isDecDigit s)]
 
 instance Read Int where
     readsPrec _ = readSigned readDec
+
+-- A Double from a whole lexeme.  lex gives one that starts with a digit
+-- only when all of it is a number, whole or not.
+readFloat :: ReadS Double
+readFloat []        = []
+readFloat s@(c:_)
+  | isDecDigit c    = [(doubleFromText s, [])]
+  | s == "NaN"      = [(0.0 / 0.0, [])]
+  | s == "Infinity" = [(1.0 / 0.0, [])]
+  | otherwise       = []
+
+-- The characters are sent to the machine one at a time.  Each is evaluated
+-- first, in case that reads another Double.
+doubleFromText :: String -> Double
+doubleFromText s = seq (foldl' (\u c -> seq c u) () s)
+                       (#primDoubleRead (foldl' (\k c -> #primDoubleChar c k) 0 s))
+
+instance Read Double where
+    readsPrec _ = readSigned readFloat
 
 instance Read Char where
     readsPrec _ = readParen False

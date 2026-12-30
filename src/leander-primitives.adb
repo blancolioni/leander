@@ -1,3 +1,5 @@
+with Ada.Characters.Handling;
+with Ada.Strings.Unbounded;
 with Ada.Text_IO;
 with Ada.Unchecked_Conversion;
 with Interfaces;
@@ -66,13 +68,14 @@ package body Leander.Primitives is
       return Object;
 
    type Double_Function is
-     (Add, Sub, Mul, Divide, Equal, Leq,
-      Negate, From_Int, Truncate, Whole);
+     (Add, Sub, Mul, Divide, Equal, Leq, Power, Arc_Tangent, Scale,
+      Negate, From_Int, Truncate, Whole, Exponent);
    --  Arithmetic and comparison on Doubles (#85). Leander.Doubles says
    --  what division by zero, infinities and NaNs do. Truncate gives an
-   --  Int, and Whole the same as a Double, which has no limit.
+   --  Int, and Whole the same as a Double, which has no limit. Scale takes
+   --  an Int, the power of two, and Exponent gives one.
 
-   subtype Binary_Double_Function is Double_Function range Add .. Leq;
+   subtype Binary_Double_Function is Double_Function range Add .. Scale;
 
    type Double_Evaluator (Fn : Double_Function) is
      new Primitive_Evaluator_Interface with
@@ -92,6 +95,30 @@ package body Leander.Primitives is
 
    overriding function Evaluate
      (This      : Double_Evaluator;
+      User_Data : access Skit.User_Data_Interface'Class;
+      Arguments : Object_Array)
+      return Object;
+
+   type Elementary_Evaluator
+     (Fn : Leander.Doubles.Elementary_Function) is
+     new Primitive_Evaluator_Interface with
+       record
+         null;
+       end record;
+   --  #doubleExp, #doubleLog and the rest: a function of one Double.
+
+   overriding function Argument_Count
+     (This : Elementary_Evaluator)
+      return Natural
+   is (1);
+
+   overriding function Argument_Modes
+     (This : Elementary_Evaluator)
+      return Argument_Mode_Array
+   is ([1 => Strict]);
+
+   overriding function Evaluate
+     (This      : Elementary_Evaluator;
       User_Data : access Skit.User_Data_Interface'Class;
       Arguments : Object_Array)
       return Object;
@@ -186,6 +213,21 @@ package body Leander.Primitives is
       Arguments : Object_Array) return Object;
    --  #pathChar ch count: add ch to the path the next #openFile uses,
    --  starting a new one when count is 0; count + 1.
+
+   Number_Text : Ada.Strings.Unbounded.Unbounded_String;
+   --  The number the next #doubleRead reads.
+
+   function Evaluate_Number_Char
+     (Handle : Leander.Handles.Reference;
+      Arguments : Object_Array) return Object;
+   --  #doubleChar ch count: add ch to Number_Text, starting a new one when
+   --  count is 0; count + 1.
+
+   function Evaluate_Read_Double
+     (Handle : Leander.Handles.Reference;
+      Arguments : Object_Array) return Object;
+   --  #doubleRead count: the Double that Number_Text writes. count is only
+   --  there so that the characters are sent first.
 
    function Evaluate_Open
      (Handle : Leander.Handles.Reference;
@@ -296,7 +338,27 @@ package body Leander.Primitives is
                  when From_Int =>
                    From_Double (Long_Float (To_Integer (Arguments (1)))),
                  when Truncate => Skit.To_Object (Truncate (X)),
-                 when Whole    => From_Double (Whole_Part (X)));
+                 when Whole    => From_Double (Whole_Part (X)),
+                 when Power    => From_Double (Power (X, Y)),
+                 when Arc_Tangent => From_Double (Arc_Tangent (X, Y)),
+                 when Scale    =>
+                   From_Double (Scale (X, To_Integer (Arguments (2)))),
+                 when Exponent => Skit.To_Object (Exponent (X)));
+   end Evaluate;
+
+   --------------
+   -- Evaluate --
+   --------------
+
+   overriding function Evaluate
+     (This      : Elementary_Evaluator;
+      User_Data : access Skit.User_Data_Interface'Class;
+      Arguments : Object_Array)
+      return Object
+   is
+      use Leander.Doubles;
+   begin
+      return From_Double (Apply (This.Fn, To_Double (Arguments (1))));
    end Evaluate;
 
    --------------
@@ -373,6 +435,26 @@ package body Leander.Primitives is
       return To_Object (Handle.IO.Get (To_Integer (Arguments (2))));
    end Evaluate_Getchar;
 
+   --------------------------
+   -- Evaluate_Number_Char --
+   --------------------------
+
+   function Evaluate_Number_Char
+     (Handle : Leander.Handles.Reference;
+      Arguments : Object_Array)
+      return Object
+   is
+      pragma Unreferenced (Handle);
+      Count : constant Integer := To_Integer (Arguments (2));
+   begin
+      if Count = 0 then
+         Number_Text := Ada.Strings.Unbounded.Null_Unbounded_String;
+      end if;
+      Ada.Strings.Unbounded.Append
+        (Number_Text, Character'Val (To_Integer (Arguments (1))));
+      return To_Object (Count + 1);
+   end Evaluate_Number_Char;
+
    -------------------
    -- Evaluate_Open --
    -------------------
@@ -406,6 +488,27 @@ package body Leander.Primitives is
         (To_Integer (Arguments (1)), Fresh => Count = 0);
       return To_Object (Count + 1);
    end Evaluate_Path_Char;
+
+   --------------------------
+   -- Evaluate_Read_Double --
+   --------------------------
+
+   pragma Validity_Checks (Off);
+   --  A number out of range is an infinity.
+
+   function Evaluate_Read_Double
+     (Handle : Leander.Handles.Reference;
+      Arguments : Object_Array)
+      return Object
+   is
+      pragma Unreferenced (Handle, Arguments);
+      use Leander.Doubles;
+   begin
+      return From_Double
+        (Value (Ada.Strings.Unbounded.To_String (Number_Text)));
+   end Evaluate_Read_Double;
+
+   pragma Validity_Checks (On);
 
    --------------------
    -- Evaluate_Trace --
@@ -550,6 +653,43 @@ package body Leander.Primitives is
                    Handle.Primitive (Double_Evaluator'(Fn => Truncate)));
       Handle.Bind ("#doubleWhole",
                    Handle.Primitive (Double_Evaluator'(Fn => Whole)));
+      Handle.Bind ("#doublePower",
+                   Handle.Primitive (Double_Evaluator'(Fn => Power)));
+      Handle.Bind ("#doubleAtan2",
+                   Handle.Primitive (Double_Evaluator'(Fn => Arc_Tangent)));
+      Handle.Bind ("#doubleScale",
+                   Handle.Primitive (Double_Evaluator'(Fn => Scale)));
+      Handle.Bind ("#doubleExponent",
+                   Handle.Primitive (Double_Evaluator'(Fn => Exponent)));
+      --  #doubleExp, #doubleLog, #doubleSqrt ...
+      for Fn in Leander.Doubles.Elementary_Function loop
+         declare
+            Name : constant String :=
+                     Ada.Characters.Handling.To_Lower (Fn'Image);
+         begin
+            Handle.Bind
+              ("#double"
+               & Ada.Characters.Handling.To_Upper (Name (Name'First))
+               & Name (Name'First + 1 .. Name'Last),
+               Handle.Primitive (Elementary_Evaluator'(Fn => Fn)));
+         end;
+      end loop;
+      Handle.Bind ("#doubleChar",
+                   Handle.Primitive
+                     (Evaluator'
+                        (2, [Strict, Strict],
+                         Evaluate_Number_Char'Access)));
+      Handle.Bind ("#doubleRead",
+                   Handle.Primitive
+                     (Evaluator'
+                        (1, [1 => Strict],
+                         Evaluate_Read_Double'Access)));
+      Handle.Bind ("#doubleDigits",
+                   To_Object (Leander.Doubles.Mantissa_Digits));
+      Handle.Bind ("#doubleMinExponent",
+                   To_Object (Leander.Doubles.Min_Exponent));
+      Handle.Bind ("#doubleMaxExponent",
+                   To_Object (Leander.Doubles.Max_Exponent));
       Handle.Bind ("#doubleShow",
                    Handle.Primitive
                      (Show_Double_Evaluator'(Machine => Handle)));

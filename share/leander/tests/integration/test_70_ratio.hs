@@ -52,8 +52,8 @@ raFunctions = gcd 12 18 == 6 && lcm 4 6 == 12 && lcm 0 3 == 0
               && fromIntegral (7 :: Int) / 2 == (7 % 2 :: Rational)
               && toRational (5 :: Int) == 5
 
---  A Fractional type defaults to Rational, and Int is still preferred.
-raDefault = show (1 / 2 + 1) == "3 % 2" && show (2 * 3) == "6"
+--  A Fractional type defaults to Double (#85), and Int is still preferred.
+raDefault = show (1 / 2 + 1) == "1.5" && show (2 * 3) == "6"
 
 raApprox = approxRational (1 % 3 :: Rational) (1 % 100) == 1 % 3
            && approxRational (355 % 113 :: Rational) (1 % 100) == 22 % 7

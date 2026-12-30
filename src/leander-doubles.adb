@@ -1,7 +1,7 @@
 with Ada.Numerics.Big_Numbers.Big_Integers;
 with Ada.Strings.Fixed;
 with Ada.Unchecked_Conversion;
-with Interfaces;
+with Interfaces.C;
 
 package body Leander.Doubles is
 
@@ -14,11 +14,8 @@ package body Leander.Doubles is
 
    Wide_Word : constant Boolean := Integer'(Skit.Word_Size) = 64;
 
-   Mantissa_Digits : constant Positive := (if Wide_Word then 53 else 22);
-   --  Binary digits in a float's mantissa.
-
-   Min_Exponent : constant Integer := (if Wide_Word then -1074 else -147);
-   --  Every float is a multiple of 2 ** Min_Exponent. A single's is -149,
+   Last_Place : constant Integer := (if Wide_Word then -1074 else -147);
+   --  Every float is a multiple of 2 ** Last_Place. A single's is -149,
    --  and the word drops two bits.
 
    Limit : constant Long_Float := 2.0 ** 128;
@@ -31,9 +28,63 @@ package body Leander.Doubles is
    is (Long_Float'Copy_Sign (1.0, X) < 0.0);
    --  True of -0.0 too.
 
+   function Mantissa_Digits return Positive
+   is (if Wide_Word then 53 else 22);
+
+   function Max_Exponent return Integer
+   is (if Wide_Word then 1024 else 128);
+
+   function Min_Exponent return Integer
+   is (if Wide_Word then -1021 else -125);
+
+   --  The C library's functions follow IEEE for infinities, NaNs and what
+   --  is outside their domains, where Ada's raise.
+
+   pragma Linker_Options ("-lm");
+
+   function C_Exp (X : Long_Float) return Long_Float
+     with Import, Convention => C, External_Name => "exp";
+   function C_Log (X : Long_Float) return Long_Float
+     with Import, Convention => C, External_Name => "log";
+   function C_Sqrt (X : Long_Float) return Long_Float
+     with Import, Convention => C, External_Name => "sqrt";
+   function C_Sin (X : Long_Float) return Long_Float
+     with Import, Convention => C, External_Name => "sin";
+   function C_Cos (X : Long_Float) return Long_Float
+     with Import, Convention => C, External_Name => "cos";
+   function C_Tan (X : Long_Float) return Long_Float
+     with Import, Convention => C, External_Name => "tan";
+   function C_Asin (X : Long_Float) return Long_Float
+     with Import, Convention => C, External_Name => "asin";
+   function C_Acos (X : Long_Float) return Long_Float
+     with Import, Convention => C, External_Name => "acos";
+   function C_Atan (X : Long_Float) return Long_Float
+     with Import, Convention => C, External_Name => "atan";
+   function C_Sinh (X : Long_Float) return Long_Float
+     with Import, Convention => C, External_Name => "sinh";
+   function C_Cosh (X : Long_Float) return Long_Float
+     with Import, Convention => C, External_Name => "cosh";
+   function C_Tanh (X : Long_Float) return Long_Float
+     with Import, Convention => C, External_Name => "tanh";
+   function C_Asinh (X : Long_Float) return Long_Float
+     with Import, Convention => C, External_Name => "asinh";
+   function C_Acosh (X : Long_Float) return Long_Float
+     with Import, Convention => C, External_Name => "acosh";
+   function C_Atanh (X : Long_Float) return Long_Float
+     with Import, Convention => C, External_Name => "atanh";
+   function C_Pow (X, Y : Long_Float) return Long_Float
+     with Import, Convention => C, External_Name => "pow";
+   function C_Atan2 (Y, X : Long_Float) return Long_Float
+     with Import, Convention => C, External_Name => "atan2";
+   function C_Scalbn
+     (X  : Long_Float;
+      By : Interfaces.C.int)
+      return Long_Float
+     with Import, Convention => C, External_Name => "scalbn";
+
    function Unit_Exponent (X : Long_Float) return Integer
    is (Integer'Max
-         (Long_Float'Exponent (X) - Mantissa_Digits, Min_Exponent));
+         (Long_Float'Exponent (X) - Mantissa_Digits, Last_Place));
    --  The exponent of the last binary digit of X, which is not zero.
 
    procedure To_Digits
@@ -44,6 +95,54 @@ package body Leander.Doubles is
      with Pre => X > 0.0 and then Is_Finite (X) and then Digit'First = 1;
    --  The fewest decimal digits, Digit (1 .. Last), for which
    --  0.d1d2... * 10 ** Exponent is nearer X than any other float.
+
+   -----------
+   -- Apply --
+   -----------
+
+   function Apply
+     (Fn : Elementary_Function;
+      X  : Long_Float)
+      return Long_Float
+   is
+   begin
+      return (case Fn is
+                 when Exp   => C_Exp (X),
+                 when Log   => C_Log (X),
+                 when Sqrt  => C_Sqrt (X),
+                 when Sin   => C_Sin (X),
+                 when Cos   => C_Cos (X),
+                 when Tan   => C_Tan (X),
+                 when Asin  => C_Asin (X),
+                 when Acos  => C_Acos (X),
+                 when Atan  => C_Atan (X),
+                 when Sinh  => C_Sinh (X),
+                 when Cosh  => C_Cosh (X),
+                 when Tanh  => C_Tanh (X),
+                 when Asinh => C_Asinh (X),
+                 when Acosh => C_Acosh (X),
+                 when Atanh => C_Atanh (X));
+   end Apply;
+
+   -----------------
+   -- Arc_Tangent --
+   -----------------
+
+   function Arc_Tangent (Y, X : Long_Float) return Long_Float is
+   begin
+      return C_Atan2 (Y, X);
+   end Arc_Tangent;
+
+   --------------
+   -- Exponent --
+   --------------
+
+   function Exponent (X : Long_Float) return Integer is
+   begin
+      return (if not Is_Finite (X) then Max_Exponent + 1
+              elsif X = 0.0 then 0
+              else Long_Float'Exponent (X));
+   end Exponent;
 
    -----------------
    -- From_Double --
@@ -74,6 +173,24 @@ package body Leander.Doubles is
               then Skit.To_Object (Value)
               else Skit.To_Object (Float (Value)));
    end From_Double;
+
+   -----------
+   -- Power --
+   -----------
+
+   function Power (X, Y : Long_Float) return Long_Float is
+   begin
+      return C_Pow (X, Y);
+   end Power;
+
+   -----------
+   -- Scale --
+   -----------
+
+   function Scale (X : Long_Float; By : Integer) return Long_Float is
+   begin
+      return C_Scalbn (X, Interfaces.C.int (By));
+   end Scale;
 
    ----------
    -- Show --
@@ -149,7 +266,7 @@ package body Leander.Doubles is
       --  X = F * 2 ** E
 
       Uneven : constant Boolean :=
-                 F = 2 ** (Mantissa_Digits - 1) and then E > Min_Exponent;
+                 F = 2 ** (Mantissa_Digits - 1) and then E > Last_Place;
       --  X is a power of two, so the float below it is half as far away
       --  as the one above.
 
@@ -243,6 +360,116 @@ package body Leander.Doubles is
          return Integer ((Whole - Low) mod Size + Low);
       end;
    end Truncate;
+
+   -----------
+   -- Value --
+   -----------
+
+   function Value (Image : String) return Long_Float is
+      use Ada.Numerics.Big_Numbers.Big_Integers;
+
+      package Conversions is
+        new Signed_Conversions (Long_Long_Integer);
+
+      Digit    : String (1 .. Image'Length);
+      Last     : Natural := 0;
+      --  The digits, from the first that is not zero.
+      Tens     : Integer := 0;
+      --  The number is Digit (1 .. Last), as an integer, * 10 ** Tens.
+      Written  : Integer := 0;
+      Fraction : Boolean := False;
+      Position : Positive := Image'First;
+   begin
+      while Position <= Image'Last
+        and then Image (Position) not in 'e' | 'E'
+      loop
+         if Image (Position) = '.' then
+            Fraction := True;
+         else
+            if Last > 0 or else Image (Position) /= '0' then
+               Last := Last + 1;
+               Digit (Last) := Image (Position);
+            end if;
+            if Fraction then
+               Tens := Tens - 1;
+            end if;
+         end if;
+         Position := Position + 1;
+      end loop;
+
+      if Last = 0 then
+         return 0.0;
+      end if;
+
+      --  An exponent too large for an Integer is far out of range either
+      --  way, unless the digits are as many, so it stops growing.
+      for Ch of Image (Position .. Image'Last) loop
+         if Ch in '0' .. '9' and then Written < 10 ** 8 then
+            Written :=
+              Written * 10 + Character'Pos (Ch) - Character'Pos ('0');
+         end if;
+      end loop;
+      Tens :=
+        (if Position < Image'Last and then Image (Position + 1) = '-'
+         then Tens - Written else Tens + Written);
+
+      --  It is at least 10 ** (Last + Tens - 1), and less than ten times
+      --  that. Either word's largest float is under 10 ** 309, and its
+      --  smallest over 10 ** (-324).
+      if Last + Tens > 310 then
+         return Infinity;
+      elsif Last + Tens < -330 then
+         return 0.0;
+      end if;
+
+      declare
+         Two       : constant Valid_Big_Integer := 2;
+         Ten       : constant Valid_Big_Integer := 10;
+         E         : Integer :=
+                       Integer'Max
+                         (Integer
+                            (Long_Float'Floor
+                               (Long_Float (Last + Tens - 1)
+                                * 3.321_928_094_887_362))
+                          - Mantissa_Digits,
+                          Last_Place);
+         --  The exponent of the last binary digit, or a little less.
+         Top       : Valid_Big_Integer :=
+                       From_String (Digit (1 .. Last))
+                       * Ten ** Integer'Max (Tens, 0)
+                       * Two ** Integer'Max (-E, 0);
+         Bottom    : Valid_Big_Integer :=
+                       Ten ** Integer'Max (-Tens, 0)
+                       * Two ** Integer'Max (E, 0);
+         Quotient  : Valid_Big_Integer := 0;
+         Remainder : Valid_Big_Integer := 0;
+      begin
+         while Top >= Bottom * Two ** Mantissa_Digits loop
+            Bottom := Bottom * Two;
+            E := E + 1;
+         end loop;
+
+         --  To the nearest, and to an even one from halfway.
+         Quotient := Top / Bottom;
+         Remainder := Top - Quotient * Bottom;
+         Top := Remainder * Two;
+         if Top > Bottom
+           or else (Top = Bottom and then Quotient mod Two = 1)
+         then
+            Quotient := Quotient + 1;
+         end if;
+
+         declare
+            F : constant Long_Float :=
+                  Long_Float (Conversions.From_Big_Integer (Quotient));
+         begin
+            return (if F /= 0.0
+                      and then Long_Float'Exponent (F) + E > Max_Exponent
+                    then Infinity
+                    else Scale (F, E));
+         end;
+      end;
+   end Value;
 
    ----------------
    -- Whole_Part --

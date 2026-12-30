@@ -2288,6 +2288,102 @@ package body Leander.Tests.Integration is
          "dbShowMany", "K",
          Handle);
 
+      --  Floating, RealFloat and Read for Double (#85)
+
+      Test_Module
+        ("module: Double: exp, log and powers",
+         Test_Root & "test_77_floating.hs",
+         "flExpLog", "K",
+         Handle);
+      Test_Module
+        ("module: Double: trigonometry",
+         Test_Root & "test_77_floating.hs",
+         "flTrig", "K",
+         Handle);
+      Test_Module
+        ("module: Double: hyperbolic functions",
+         Test_Root & "test_77_floating.hs",
+         "flHyperbolic", "K",
+         Handle);
+      Test_Module
+        ("module: Double: outside a function's domain",
+         Test_Root & "test_77_floating.hs",
+         "flEdges", "K",
+         Handle);
+      Test_Module
+        ("module: Double: atan2",
+         Test_Root & "test_77_floating.hs",
+         "flAtan2", "K",
+         Handle);
+      Test_Module
+        ("module: Double: isNaN and the like",
+         Test_Root & "test_77_floating.hs",
+         "flClassify", "K",
+         Handle);
+      Test_Module
+        ("module: Double: exponent, significand and scaleFloat",
+         Test_Root & "test_77_floating.hs",
+         "flParts", "K",
+         Handle);
+      Test_Module
+        ("module: Double: digits and range",
+         Test_Root & "test_77_floating.hs",
+         "flWord", "K",
+         Handle);
+      Test_Module
+        ("module: Double: Floating and RealFloat's defaults",
+         Test_Root & "test_77_floating.hs",
+         "flDefaults", "K",
+         Handle);
+      Test_Module
+        ("module: Double: atan2's default",
+         Test_Root & "test_77_floating.hs",
+         "flAtan2Default", "K",
+         Handle);
+      Test_Module
+        ("module: Double: read",
+         Test_Root & "test_77_floating.hs",
+         "flRead", "K",
+         Handle);
+      Test_Module
+        ("module: Double: reads",
+         Test_Root & "test_77_floating.hs",
+         "flReads", "K",
+         Handle);
+      Test_Module
+        ("module: Double: read of show",
+         Test_Root & "test_77_floating.hs",
+         "flReadShow", "K",
+         Handle);
+      Test_Module
+        ("module: Double: a read within a read",
+         Test_Root & "test_77_floating.hs",
+         "flReadNested", "K",
+         Handle);
+
+      --  Default declarations (#85)
+
+      Test_Module
+        ("module: a default declaration: Fractional",
+         Test_Root & "test_78_default.hs",
+         "dfFractional", "K",
+         Handle);
+      Test_Module
+        ("module: a default declaration: Integral",
+         Test_Root & "test_78_default.hs",
+         "dfIntegral", "K",
+         Handle);
+      Test_Module
+        ("module: a default declaration: Floating",
+         Test_Root & "test_78_default.hs",
+         "dfFloating", "K",
+         Handle);
+      Test_Module
+        ("module: a default declaration: in methods",
+         Test_Root & "test_78_default.hs",
+         "dfMethods", "K",
+         Handle);
+
       --  Double's literals and instances (#85)
 
       Test_Module
@@ -2419,7 +2515,7 @@ package body Leander.Tests.Integration is
          "raFunctions", "K",
          Handle);
       Test_Module
-        ("module: a Fractional type defaults to Rational",
+        ("module: a Fractional type defaults to Double",
          Test_Root & "test_70_ratio.hs",
          "raDefault", "K",
          Handle);
@@ -3714,6 +3810,19 @@ package body Leander.Tests.Integration is
       Test_Module_Fails
         ("module: an ambiguous type variable is reported",
          Modules_Root & "bad/BadAmbiguous.hs");
+
+      --  An empty default declaration leaves it ambiguous, and one whose
+      --  types are not numeric, or that is not the only one, is an error
+      --  (#85).
+      Test_Module_Fails
+        ("module: default () turns defaulting off",
+         Test_Root & "test_78_default_none.hs");
+      Test_Module_Fails
+        ("module: a default type that is not an instance of Num",
+         Test_Root & "test_78_default_not_num.hs");
+      Test_Module_Fails
+        ("module: two default declarations",
+         Test_Root & "test_78_default_twice.hs");
 
       --  Either has no MonadFail instance (#180).
       Test_Module_Fails
