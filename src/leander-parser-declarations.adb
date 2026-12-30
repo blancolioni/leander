@@ -92,6 +92,16 @@ package body Leander.Parser.Declarations is
          Signature : Leander.Syntax.Qualified_Types.Reference;
       end record;
 
+   --  A module's default declaration (Haskell 2010, section 4.3.4), of
+   --  which it may have one.
+
+   type Pending_Defaults is
+      record
+         Present  : Boolean := False;
+         Location : Leander.Source.Source_Location;
+         Types    : Syntax_Type_Vectors.Vector;
+      end record;
+
    package Pending_Export_Vectors is
      new Ada.Containers.Vectors (Positive, Pending_Export);
 
@@ -103,6 +113,20 @@ package body Leander.Parser.Declarations is
    --  After "foreign export": add the export's binding and signature to
    --  Bindings, and the export to Exports, to be checked and recorded
    --  once the module's declarations are all in (Record_Exports).
+
+   procedure Parse_Default_Declaration
+     (Context  : Parse_Context'Class;
+      Location : Leander.Source.Source_Location;
+      Defaults : in out Pending_Defaults);
+   --  At "default": add its types to Defaults, to be checked and recorded
+   --  once the module's declarations are all in (Record_Defaults).
+
+   procedure Record_Defaults
+     (Context  : Parse_Context'Class;
+      Defaults : Pending_Defaults);
+   --  Check that each type is an instance of Num, now that every synonym
+   --  and instance the module declares is known, and give the environment
+   --  those that are.
 
    procedure Record_Exports
      (Context : Parse_Context'Class;
@@ -204,7 +228,7 @@ package body Leander.Parser.Declarations is
       --  silently ending the module. Parse_Module has already consumed
       --  every correctly placed one.
       return At_Variable or else At_Constructor or else
-        Tok <= [Tok_Class, Tok_Data, Tok_Foreign, Tok_Import,
+        Tok <= [Tok_Class, Tok_Data, Tok_Default, Tok_Foreign, Tok_Import,
                 Tok_Infix, Tok_Infixl, Tok_Infixr,
                 Tok_Instance, Tok_Newtype, Tok_Type,
                 Tok_Left_Bracket, Tok_Left_Paren];
@@ -965,6 +989,7 @@ package body Leander.Parser.Declarations is
       Selectors_From : constant Positive :=
                          Natural (Pending_Selectors.Length) + 1;
       Exports  : Pending_Export_Vectors.Vector;
+      Defaults : Pending_Defaults;
 
       procedure Take_Selectors;
       --  Add the selectors of this module's labelled data types to its
@@ -1062,6 +1087,9 @@ package body Leander.Parser.Declarations is
                   end if;
                end loop;
             end;
+         elsif Tok = Tok_Default then
+            Parse_Default_Declaration
+              (Context, Current_Source_Location, Defaults);
          elsif Tok = Tok_Data then
             Parse_Data_Declaration (Context, Is_Newtype => False);
          elsif Tok = Tok_Newtype then
@@ -1089,6 +1117,7 @@ package body Leander.Parser.Declarations is
       --  Before the bindings: an export's type is on record before
       --  anything can link its binding, which forces its result by it.
       Record_Exports (Context, Exports);
+      Record_Defaults (Context, Defaults);
       Context.Environment.Bindings (Bindings.To_Core);
 
    exception
@@ -1113,6 +1142,56 @@ package body Leander.Parser.Declarations is
          end;
          raise;
    end Parse_Declarations;
+
+   -------------------------------
+   -- Parse_Default_Declaration --
+   -------------------------------
+
+   procedure Parse_Default_Declaration
+     (Context  : Parse_Context'Class;
+      Location : Leander.Source.Source_Location;
+      Defaults : in out Pending_Defaults)
+   is
+      Again : constant Boolean := Defaults.Present;
+   begin
+      pragma Assert (Tok = Tok_Default);
+      Scan;
+
+      if Tok /= Tok_Left_Paren then
+         Error ("expected a list of types in parentheses after default");
+         Skip_Declaration;
+         return;
+      end if;
+      Scan;
+
+      Defaults.Present := True;
+      while Tok /= Tok_Right_Paren loop
+         declare
+            T : constant Leander.Syntax.Types.Reference :=
+                  Leander.Parser.Types.Parse_Type_Expression (Context);
+         begin
+            if not Again then
+               Defaults.Types.Append (T);
+            end if;
+         end;
+         exit when Tok /= Tok_Comma;
+         Scan;
+      end loop;
+
+      if Tok /= Tok_Right_Paren then
+         Error ("missing ')'");
+         Skip_Declaration;
+         return;
+      end if;
+      Scan;
+
+      if Again then
+         Leander.Source.Error
+           (Location, "a module may have only one default declaration");
+      else
+         Defaults.Location := Location;
+      end if;
+   end Parse_Default_Declaration;
 
    --------------------------
    -- Parse_Foreign_Export --
@@ -1348,6 +1427,44 @@ package body Leander.Parser.Declarations is
    begin
       Skip_Item;
    end Skip_Declaration;
+
+   ---------------------
+   -- Record_Defaults --
+   ---------------------
+
+   procedure Record_Defaults
+     (Context  : Parse_Context'Class;
+      Defaults : Pending_Defaults)
+   is
+      Types : Leander.Core.Types.Type_Array
+        (1 .. Natural (Defaults.Types.Length)) :=
+          [others => Leander.Core.Types.T_Int];
+      Last  : Natural := 0;
+   begin
+      if not Defaults.Present then
+         return;
+      end if;
+
+      for Item of Defaults.Types loop
+         declare
+            T : constant Leander.Core.Types.Reference := Item.To_Core;
+         begin
+            if Leander.Host_Types.Has_Variable (T)
+              or else not Context.Environment.Entails
+                ([], Leander.Core.Predicates.Predicate
+                       (Leander.Core.To_Conid ("Num"), T))
+            then
+               Leander.Source.Error
+                 (Defaults.Location,
+                  "default: " & T.Show & " is not an instance of Num");
+            else
+               Last := Last + 1;
+               Types (Last) := T;
+            end if;
+         end;
+      end loop;
+      Context.Environment.Set_Default_Types (Types (1 .. Last));
+   end Record_Defaults;
 
    --------------------
    -- Record_Exports --

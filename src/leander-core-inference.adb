@@ -133,6 +133,29 @@ package body Leander.Core.Inference is
       return This.Subst;
    end Current_Substitution;
 
+   -------------------
+   -- Default_Types --
+   -------------------
+
+   function Default_Types
+     (This : Inference_Context)
+      return Leander.Core.Types.Type_Array
+   is
+      Result : Leander.Core.Types.Type_Array
+        (1 .. Natural (This.Defaults.Length)) :=
+          [others => Leander.Core.Types.T_Int];
+      Last   : Natural := 0;
+   begin
+      if not This.Has_Defaults then
+         return [Leander.Core.Types.T_Int, Leander.Core.Types.T_Double];
+      end if;
+      for T of This.Defaults loop
+         Last := Last + 1;
+         Result (Last) := Leander.Core.Types.Reference (T);
+      end loop;
+      return Result;
+   end Default_Types;
+
    -----------
    -- Error --
    -----------
@@ -297,6 +320,34 @@ package body Leander.Core.Inference is
       This.Save_Type_Env;
       This.Type_Env := New_Env;
    end Save_Type_Env;
+
+   -----------------------
+   -- Set_Default_Types --
+   -----------------------
+
+   procedure Set_Default_Types
+     (This  : in out Inference_Context;
+      Types : Leander.Core.Types.Type_Array)
+   is
+   begin
+      This.Has_Defaults := True;
+      This.Defaults.Clear;
+      for T of Types loop
+         This.Defaults.Append (Nullable_Type_Reference (T));
+      end loop;
+   end Set_Default_Types;
+
+   ----------------------------
+   -- Set_Defaulting_Classes --
+   ----------------------------
+
+   procedure Set_Defaulting_Classes
+     (This    : in out Inference_Context;
+      Classes : Class_Environment_Reference)
+   is
+   begin
+      This.Default_Classes := Classes;
+   end Set_Defaulting_Classes;
 
    ----------------
    -- Set_Result --

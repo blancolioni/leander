@@ -60,6 +60,8 @@ package body Leander.Tests.Evaluation is
       Test ("1 / 0.0", "Double", "Infinity", Handle);
       Test ("0.0 / 0", "Double", "NaN", Handle);
       Test ("fromIntegral (length [1,2,3]) / 2.0", "Double", "1.5", Handle);
+      Test ("1 / 2", "Fractional a => a", "0.5", Handle);
+      Test ("sqrt 2.25", "Double", "1.5", Handle);
 
       --  Expression signatures (#196).
       Test ("1 :: Int", "Int", "1", Handle);

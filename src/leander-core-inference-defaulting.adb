@@ -2,9 +2,7 @@ with Ada.Exceptions;
 with Ada.Strings.Fixed;
 
 with Leander.Core.Alts;
-with Leander.Core.Kinds;
 with Leander.Core.Type_Classes;
-with Leander.Core.Tycons;
 with Leander.Core.Types.Unification;
 with Leander.Names;
 
@@ -20,22 +18,6 @@ package body Leander.Core.Inference.Defaulting is
        or else Class = "Eq" or else Class = "Ord" or else Class = "Show"
        or else Class = "Read" or else Class = "Enum"
        or else Class = "Bounded" or else Class = "Ix");
-
-   --  The types tried, in order: default (Integer, Double) in the Report,
-   --  but Int stands in for Integer until #86, and a Fractional type
-   --  still defaults to the Prelude's Rational, a Ratio Int (#192),
-   --  rather than to Double (#85).  A type is tried only where it has an
-   --  instance of every class, so Rational is never chosen where Int will
-   --  do.
-   function Defaults return Leander.Core.Types.Type_Array
-   is ([Leander.Core.Types.T_Int,
-        Leander.Core.Types.Application
-          (Leander.Core.Types.TCon
-             (Leander.Core.Tycons.Tycon
-                (To_Conid ("Ratio"),
-                 Leander.Core.Kinds.Kind_Function
-                   (Leander.Core.Kinds.Star, Leander.Core.Kinds.Star))),
-           Leander.Core.Types.T_Int)]);
 
    procedure Default_Reduced
      (Context    : in out Inference_Context'Class;
@@ -82,12 +64,12 @@ package body Leander.Core.Inference.Defaulting is
                           (Context.Current_Substitution)));
             Head : Leander.Core.Predicates.Predicate_Array (1 .. 1) := [P];
          begin
-            if Context.Class_Environment = null then
+            if Context.Defaulting_Classes = null then
                return Head & Reduce (Index + 1);
             end if;
 
             begin
-               return Context.Class_Environment.To_Head_Normal_Form (P)
+               return Context.Defaulting_Classes.To_Head_Normal_Form (P)
                  & Reduce (Index + 1);
             exception
                when Constraint_Error =>
@@ -125,9 +107,8 @@ package body Leander.Core.Inference.Defaulting is
         (Class : Conid;
          T     : Leander.Core.Types.Reference)
          return Boolean;
-      --  Whether Class T holds.  Without the classes to ask -- in a
-      --  class's or an instance's own context -- assume it does for the
-      --  classes Int is known to have instances of.
+      --  Whether Class T holds.  Without the classes to ask, assume it
+      --  does for the classes Int is known to have instances of.
 
       ---------------------
       -- Instance_Exists --
@@ -139,13 +120,13 @@ package body Leander.Core.Inference.Defaulting is
          return Boolean
       is
       begin
-         if Context.Class_Environment = null then
+         if Context.Defaulting_Classes = null then
             return Class /= To_Conid ("Fractional")
               and then Class /= To_Conid ("Floating")
               and then Class /= To_Conid ("RealFrac")
               and then Class /= To_Conid ("RealFloat");
          end if;
-         return Context.Class_Environment.Entails
+         return Context.Defaulting_Classes.Entails
            ([], Leander.Core.Predicates.Predicate (Class, T));
       end Instance_Exists;
 
@@ -190,7 +171,7 @@ package body Leander.Core.Inference.Defaulting is
                   end loop;
 
                   if Simple and then Numeric and then Standard then
-                     for D of Defaults loop
+                     for D of Context.Default_Types loop
                         if (for all Q of Predicates =>
                               Leander.Core.Tyvars.Intersection
                                 ([V], Type_Of (Q).Get_Tyvars)'Length = 0

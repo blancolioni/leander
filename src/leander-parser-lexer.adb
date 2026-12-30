@@ -26,6 +26,7 @@ package body Leander.Parser.Lexer is
           when Tok_Where              => "where",
           when Tok_Instance           => "instance",
           when Tok_Data               => "data",
+          when Tok_Default            => "default",
           when Tok_Deriving           => "deriving",
           when Tok_Import             => "import",
           when Tok_In                 => "in",

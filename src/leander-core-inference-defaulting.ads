@@ -14,8 +14,7 @@ package Leander.Core.Inference.Defaulting is
    --  of the binding's type and of the environment.  It is defaulted when
    --  every predicate on it has the form C v, at least one C is a numeric
    --  class, and all of them are standard classes: it becomes the first
-   --  of the default types (Int, for now) that is an instance of them
-   --  all.  Defaulting unifies it in Context, so the predicates are then
+   --  of Context's Default_Types that is an instance of them all.  Defaulting unifies it in Context, so the predicates are then
    --  resolved like any other at that type.  Anything else is left alone.
 
    procedure Check_Instances

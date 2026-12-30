@@ -287,6 +287,7 @@ package body Leander.Tests.Modules is
                    & "|asciiEscape|asciiCode|readDecimal|startsWith"
                    & "|isSpace|isAlpha|isAlphaNum"
                    & "|readToken|readSigned|readDec|readComponent"
+                   & "|readFloat|doubleFromText"
                    & "|";
 
       Context : Leander.Parser.Parse_Context;

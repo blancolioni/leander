@@ -95,7 +95,7 @@ Last checked against `f17c29c` (2026-10-09), by running each form through
 | Expression annotations `e :: T` | ✅ | Wherever an expression may be, below every operator, with or without a context (section 3.16; #196). `e :: t` is `let { v :: t; v = e } in v`, so the signature is checked as a declared binding's is: one more general than `e`, or with too weak a context, is reported. |
 | Polymorphic recursion | 🟡 | Only for signature-annotated bindings. |
 | Monomorphism restriction | ❌ | Implicit bindings always generalized. |
-| Type defaulting (numeric) | 🟡 | The Report's rules (section 4.3.4), trying `Int` then `Rational`, in place of `(Integer, Double)` until #86 and the rest of #85. No `default` declaration yet. |
+| Type defaulting (numeric) | 🟡 | The Report's rules (section 4.3.4), trying `Int` then `Double`: `Int` stands in for the Report's `Integer` until #86. A `default` declaration replaces the list for its own module (#85), and not for an expression evaluated in it. |
 | Ambiguity detection | ✅ | A constraint nothing can satisfy is reported against the binding that needs it, whether or not type variables are left: `Show (a -> b)` from `show map`, `Num Bool` from `1 + True` (#76). So is an ambiguous type variable that defaulting cannot resolve, such as `Ord a` alone in `compare (Right 2) (Right 1)`, or `Read a, Show a` in `show (read s)` (section 4.3.4; #158). |
 | Higher-rank types | ❌ | (Correctly — not H2010.) |
 
@@ -157,17 +157,18 @@ Last checked against `f17c29c` (2026-10-09), by running each form through
 |---|---|---|
 | `Num` | ✅ | Instances for `Int`, `Double` and `Ratio a`. `fromInteger` works, an `Integer` being an `Int` until #86. |
 | `Real`, `Integral`, `Fractional`, `RealFrac` | ✅ | As in the Report (#192). `Int` is `Real` and `Integral`; `Ratio a` and `Double` are `Real`, `Fractional` and `RealFrac`. `toInteger` gives an `Integer`, which has no instances until #86, so it is only good for `fromInteger`; `toRational` gives a `Ratio Int`. |
-| `Floating`, `RealFloat` | ❌ | Absent (#85), so no `sqrt`, `exp`, `sin`, `pi`, `isNaN` and the like. |
+| `Floating` | ✅ | As in the Report, with an instance for `Double` (#85) by the C library's functions: outside its domain, one gives a NaN. |
+| `RealFloat` | 🟡 | An instance for `Double` (#85). No `decodeFloat` until #86, because a `Double`'s 53-bit mantissa does not fit an `Int`; so `exponent`, `significand` and `scaleFloat` have no defaults by it. `encodeFloat` and `floatRadix` use an `Integer`, which has no literals yet: `encodeFloat (toInteger 3) 4`. |
 | `Int` | ✅ | Machine integer, as wide as Skit's object representation allows: 32 bits in `NaN_Boxed_64`, the default, where `minBound` is `-2147483648`, and 30 in `Tagged_32`. |
 | `Integer` (bignum) | ❌ | Not arbitrary precision. It appears only in `fromInteger`'s signature. |
-| `Double` | 🟡 | `Eq`, `Ord`, `Show`, `Num`, `Fractional`, `Real`, `RealFrac` and `Enum` instances (#85), and literal patterns. Arithmetic is IEEE: `x/0` is an infinity and `0/0` a NaN, and nothing raises. `truncate`, `round` and the rest wrap past `Int`'s range, and give 0 for an infinity or a NaN. `toRational` gives a `Ratio Int` until #86, so it is the simplest continued fraction that is the same `Double` (`1 % 10` for `0.1`, not its exact value), or the nearest that fits, and an error for a `Double` past `Int`'s range; `realToFrac` goes through it. A host passes and receives one as a `Long_Float`, through `Leander.Calls` or an `--ada-binding` package. No `Read`, `Floating` or `RealFloat` instance. An IEEE double in `NaN_Boxed_64`, the default; in `Tagged_32`, a 22-bit mantissa and a single's range. |
+| `Double` | 🟡 | `Eq`, `Ord`, `Show`, `Num`, `Fractional`, `Real`, `RealFrac`, `Floating`, `RealFloat`, `Read` and `Enum` instances (#85), and literal patterns. `read` is correct to the last digit, and reads back what `show` writes. Arithmetic is IEEE: `x/0` is an infinity and `0/0` a NaN, and nothing raises. `truncate`, `round` and the rest wrap past `Int`'s range, and give 0 for an infinity or a NaN. `toRational` gives a `Ratio Int` until #86, so it is the simplest continued fraction that is the same `Double` (`1 % 10` for `0.1`, not its exact value), or the nearest that fits, and an error for a `Double` past `Int`'s range; `realToFrac` goes through it. A host passes and receives one as a `Long_Float`, through `Leander.Calls` or an `--ada-binding` package. An IEEE double in `NaN_Boxed_64`, the default; in `Tagged_32`, a 22-bit mantissa and a single's range. |
 | `Float` | ❌ | The type constructor exists, but has no instances. |
 | `Rational`, `Data.Ratio` | 🟡 | `Rational` is `Ratio Int` until #86, so a numerator or denominator past `Int`'s range overflows. Comparing two ratios multiplies each numerator by the other's denominator, so it overflows sooner (#192). `Data.Ratio` has `(%)`, `numerator`, `denominator` and `approxRational`. A ratio shows as `3 % 4`. No `Enum` instance. |
 | `Word` | ❌ | Absent. |
-| Overloaded numeric literals + defaulting | 🟡 | Integer literals are overloaded and default to `Int` (#82), and a `Fractional` type to `Rational` (#192), so `1/2` is a `Rational`, not yet a `Double` (#85). Floating literals are not overloaded: `1.5` is a `Double`. |
+| Overloaded numeric literals + defaulting | 🟡 | Integer literals are overloaded and default to `Int` (#82), and a `Fractional` type to `Double` (#85), so `1/2` is `0.5`. Floating literals are not overloaded: `1.5` is a `Double`. |
 | `div`/`mod`/`quot`/`rem`/`divMod`/`quotRem` | ✅ | `Integral` methods (#192). On `Int`, `div` and `mod` round down, `quot` and `rem` towards zero (#79). |
 | `even`/`odd`/`gcd`/`lcm`/`(^)`/`(^^)`/`fromIntegral`/`realToFrac` | ✅ | Over `Integral`, `Fractional` and `Real` as in the Report (#192). |
-| `**` | ❌ | Fixity declared; needs `Floating`. |
+| `**` | ✅ | A `Floating` method (#85). |
 
 ## Prelude coverage
 
@@ -183,7 +184,7 @@ Item-by-item status against the Report's Prelude export list is tracked in [#97]
 | `Eq`/`Ord`/`Enum`/`Bounded` | 🟡 | `Eq`: `Bool`, `Int`, `Double`, `Char`, `()`, `[a]`, plus derived `Ordering`/`Maybe`/`Either`. `Ord`: `Bool`, `Int`, `Double`, `Char`, `()`, tuples and `[a]`, plus derived `Ordering`, `Maybe` and `Either`, with `compare`/`max`/`min` defaults. `Enum`: `Bool`, `Int`, `Double`, `Char`, `()`, and derived `Ordering`. `Bounded`: `Bool`, `Int`, `Char`, `()`, tuples, and derived `Ordering`. |
 | `Functor`/`Applicative`/`Monad` | 🟡 | Classes, with instances for `[]`, `Maybe` and `IO`. As in `base` rather than the Report, `Applicative` is `Monad`'s superclass and `return` defaults to `pure`, so a user's monad also needs `Functor` and `Applicative` instances. A constraint provides its superclasses, so a `Monad m =>` function can use `pure` and `<*>`, and an `Ord a =>` one can use `==`. `(<$>)`, `(<$)`, `(*>)` and `(<*)` are functions rather than class methods (#79). No `liftA2`/`fail`. |
 | `Show` | ✅ | As in the Report: `showsPrec`, `show` and `showList`, with `ShowS`, `shows`, `showChar`, `showString` and `showParen`. Instances for `Bool`, `Int`, `Double`, `Char` (with the Report's escapes, and strings through `showList`), `[a]`, `()`, `Ordering`, `Maybe`, `Either` and tuples up to size 7, and `deriving Show` (#54). |
-| `Read` | 🟡 | As in the Report: `readsPrec` and `readList`, with `ReadS`, `reads`, `read`, `lex` and `readParen` (#90). Instances for `Int`, `Char` (with the Report's escapes, and strings through `readList`), `Bool`, `Ordering`, `()`, `[a]`, `Maybe`, `Either` and tuples up to size 7. `deriving Read` too (#154). No `Integer` or floating-point instances. |
+| `Read` | 🟡 | As in the Report: `readsPrec` and `readList`, with `ReadS`, `reads`, `read`, `lex` and `readParen` (#90). Instances for `Int`, `Double` (#85), `Char` (with the Report's escapes, and strings through `readList`), `Bool`, `Ordering`, `()`, `[a]`, `Maybe`, `Either` and tuples up to size 7. `deriving Read` too (#154). No `Integer` or `Ratio` instance. |
 | `Monoid`/`Foldable`/`Traversable` | ❌ | Absent. |
 
 ---
@@ -216,7 +217,7 @@ These are wrong answers or crashes in forms that are otherwise supported.
 
 ### Tier 3 — correctness cliffs (bigger, sequence together)
 
-7. **Floating point: the rest of #85.** `Double` has literals and its basic instances, and a host can pass and receive one. Add `Floating` and `RealFloat`, and `Read`. Extend **type defaulting** to the Report's `(Integer, Double)` and add the `default` declaration. Overloaded floating literals (`fromRational`) wait for an unbounded `Integer` (#86), as does an exact `toRational`. An ambiguous type that defaulting cannot resolve is already rejected (#158).
+7. ~~**Floating point** (#85) and **type defaulting**.~~ Landed: `Double` and its classes, literals and `Read`, passing Doubles to and from a host, defaulting to `(Int, Double)`, and the `default` declaration. What is left waits for an unbounded `Integer` (#86): overloaded floating literals (`fromRational`), an exact `toRational`, `decodeFloat`, and defaulting to `Integer`. `Float` has no instances.
 8. **Enforce signature generality** (stop discarding the inferred-vs-declared check).
 
 ### Tier 4 — breadth when needed
