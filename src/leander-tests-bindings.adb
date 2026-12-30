@@ -110,6 +110,7 @@ package body Leander.Tests.Bindings is
       Test_Generated ("TrellisHost.hs", "Trellis_Host_Binding",
                       "Trellis_Host_Binding");
       Test_Generated ("Script.hs", "", "Script_Binding");
+      Test_Generated ("Meter.hs", "", "Meter_Binding");
 
       Test_Rejected
         ("NoKinds.hs",

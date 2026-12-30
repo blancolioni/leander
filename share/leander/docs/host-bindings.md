@@ -75,6 +75,7 @@ for the export, which `Find` has already checked.
 | Haskell | Argument or result | Field or element |
 |---|---|---|
 | `Int` | `Integer` | `Integer` |
+| `Double` | `Long_Float` | `Long_Float` |
 | `Bool` | `Boolean` | `Boolean` |
 | `Char` | `Character` | `Character` |
 | `String` | `String` | `Ada.Strings.Unbounded.Unbounded_String` |
@@ -84,8 +85,19 @@ for the export, which `Find` has already checked.
 
 A tuple or a list type is named after the helper synonym for it, if there
 is one, and otherwise after the kind: `Layout_Result`, `Layout_Argument_2`.
-A list of `Int`, `Bool` or `String` is `Integer_Array`, `Boolean_Array` or
-`String_Array`, and a list of a record `R` is `R_Array`.
+A list of `Int`, `Double`, `Bool` or `String` is `Integer_Array`,
+`Long_Float_Array`, `Boolean_Array` or `String_Array`, and a list of a
+record `R` is `R_Array`.
+
+A `Double` result may be an infinity or a NaN, as Haskell's arithmetic
+gives them (`1/0`, `0/0`), and a host may pass one. GNAT's validity checks
+on floats (`-gnatVf`, which `-gnatVa` includes) treat both as invalid data.
+A package that passes Doubles turns those checks off for itself, but a host
+compiled with them gets `Constraint_Error` where it uses such a value,
+unless it has `pragma Validity_Checks (Off);` there. Where Leander's
+machine word is `Tagged_32` rather than the default `NaN_Boxed_64`, a
+`Double` is rounded to a 22-bit mantissa on the way in, and one past a
+single's range becomes an infinity.
 
 The generator refuses a list of lists, a list of `()`, a tuple with a list
 or a tuple in it, and an argument of type `()`, and says to use

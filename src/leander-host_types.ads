@@ -37,7 +37,7 @@ package Leander.Host_Types is
 
    function Is_Host_Value (T : Reference) return Boolean;
    --  Whether T is a type whose values a host builds and reads: Int,
-   --  Char, Bool, (), and lists and tuples of these.
+   --  Double, Char, Bool, (), and lists and tuples of these.
 
    function Is_Host_Result (T : Reference) return Boolean;
    --  Whether T can be an export's result: a host value, or an action

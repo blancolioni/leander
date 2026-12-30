@@ -27,6 +27,7 @@ package body Leander.Tests.Foreign_Exports is
    procedure Test_Forced;
    procedure Test_Images;
    procedure Test_Calls;
+   procedure Test_Doubles;
 
    type Recording_IO is new Leander.IO.Local_IO_Type with null record;
    --  What a program writes to standard output goes to Recorded.
@@ -161,6 +162,7 @@ package body Leander.Tests.Foreign_Exports is
       Test_Forced;
       Test_Images;
       Test_Calls;
+      Test_Doubles;
    end Run_Tests;
 
    ----------------
@@ -426,6 +428,132 @@ package body Leander.Tests.Foreign_Exports is
       end;
    end Test_Calls;
 
+   ------------------
+   -- Test_Doubles --
+   ------------------
+
+   procedure Test_Doubles is
+      use Leander.Values;
+
+      pragma Validity_Checks (Off);
+      --  Some of these are infinities and NaNs.
+
+      Handle : Leander.Handle := Leander.Create (256 * 1024);
+
+      function Call
+        (Name      : String;
+         Expected  : String;
+         Arguments : Value_Array)
+         return Value
+      is (Leander.Calls.Call
+          (Handle, Leander.Calls.Find (Handle, Name, Expected), Arguments));
+
+      function Scale (Factor, X : Value) return Value
+      is (Call ("scale", "Double -> Double -> Double", [Factor, X]));
+
+      function Rejects (Factor : Value) return Boolean;
+      --  scale raises Argument_Error for Factor.
+
+      -------------
+      -- Rejects --
+      -------------
+
+      function Rejects (Factor : Value) return Boolean is
+      begin
+         declare
+            Result : constant Value := Scale (Factor, To_Value (1.0));
+            pragma Unreferenced (Result);
+         begin
+            return False;
+         end;
+      exception
+         when Leander.Calls.Argument_Error =>
+            return True;
+      end Rejects;
+
+   begin
+      Handle.Set_Echo (False);
+
+      Test ("values: a double", "1.5", Image (To_Value (1.5)));
+      Test ("values: a double as show writes it", "[0.1,-2.0,1.0e-2]",
+            Image (List ([To_Value (0.1), To_Value (-2.0),
+                          To_Value (0.01)])));
+      Test ("values: a double back", To_Double (To_Value (0.1)) = 0.1);
+
+      Test ("doubles: a module of exports loads",
+            not Leander.Has_Errors
+              (Handle.Load ("./share/leander/tests/bindings/Meter.hs")));
+      Test ("doubles: in and out",
+            To_Double (Scale (To_Value (1.5), To_Value (-3.0))) = -4.5);
+      Test ("doubles: a whole one is still a double", "6.0",
+            Image (Scale (To_Value (2.0), To_Value (3.0))));
+      Test ("doubles: negative zero", "-0.0",
+            Image (Scale (To_Value (-1.0), To_Value (0.0))));
+      Test ("doubles: a list in", "2.5",
+            Image (Call ("mean", "[Double] -> Double",
+                         [List ([To_Value (1.0), To_Value (4.0)])])));
+      Test ("doubles: lists in and out", "[1.5,3.75]",
+            Image (Call ("running", "[Double] -> [Double]",
+                         [List ([To_Value (1.5), To_Value (2.25)])])));
+      Test ("doubles: beside an Int", "(-2,-0.5)",
+            Image (Call ("split", "Double -> (Int, Double)",
+                         [To_Value (-2.5)])));
+      Test ("doubles: in tuples in lists", "[(""b"",2.5)]",
+            Image (Call ("above",
+                         "Double -> [(String, Double)]"
+                         & " -> [(String, Double)]",
+                         [To_Value (2.0),
+                          List ([Tuple ([To_Value ("a"), To_Value (1.0)]),
+                                 Tuple ([To_Value ("b"),
+                                         To_Value (2.5)])])])));
+
+      --  Infinities and NaNs, out and back in. 1.0e30 squared
+      --  once is past a Tagged_32 float's range, and four times over is
+      --  past an IEEE double's.
+      declare
+         Infinite : Value := To_Value (1.0e30);
+         Nan      : constant Value :=
+                      Call ("mean", "[Double] -> Double", [List ([])]);
+      begin
+         for I in 1 .. 4 loop
+            Infinite := Scale (Infinite, Infinite);
+         end loop;
+         Test ("doubles: an infinity out", "Infinity", Image (Infinite));
+         Test ("doubles: as a Long_Float",
+               To_Double (Infinite) > Long_Float'Last);
+         Test ("doubles: and in", "-Infinity",
+               Image (Scale (To_Value (-1.0), Infinite)));
+         Test ("doubles: a NaN out", "NaN", Image (Nan));
+         Test ("doubles: and in", "NaN",
+               Image (Scale (To_Value (1.0), Nan)));
+      end;
+
+      Test ("doubles: an Int is not one", Rejects (To_Value (1)));
+      Test ("doubles: nor a string", Rejects (To_Value ("1.5")));
+
+      --  Between them, far more than the core holds: the collector runs
+      --  as arguments are built and results are read.
+      declare
+         Items : constant Value_Array (1 .. 4_000) :=
+                   [others => To_Value (0.5)];
+         Good  : Boolean := True;
+      begin
+         for Round in 1 .. 40 loop
+            Good := Good
+              and then Length (Call ("running", "[Double] -> [Double]",
+                                     [List (Items)])) = Items'Length;
+         end loop;
+         Test ("doubles: lists in and out, through collections", Good);
+      end;
+      Handle.Close;
+   exception
+      when E : others =>
+         Error ("doubles", Ada.Exceptions.Exception_Information (E));
+         Handle.Close;
+   end Test_Doubles;
+
+   pragma Validity_Checks (On);
+
    -----------------
    -- Test_Forced --
    -----------------
@@ -441,6 +569,8 @@ package body Leander.Tests.Foreign_Exports is
 
       Test ("forced: every element of a list",
             "LEANDER.RUNTIME_ERROR", Call_Failure (Handle, "partial"));
+      Test ("forced: every element of a list of doubles",
+            "LEANDER.RUNTIME_ERROR", Call_Failure (Handle, "doubles"));
       Test ("forced: every field of a tuple",
             "LEANDER.RUNTIME_ERROR", Call_Failure (Handle, "deep"));
 
@@ -534,7 +664,11 @@ package body Leander.Tests.Foreign_Exports is
                   & "foreign export skit ""corner"" corner :: Int -> [Spot]"
                   & LF
                   & "corner :: Int -> [Spot]" & LF
-                  & "corner n = [(n, n)]" & LF);
+                  & "corner n = [(n, n)]" & LF
+                  & "foreign export skit ""half"" half :: Double -> Double"
+                  & LF
+                  & "half :: Double -> Double" & LF
+                  & "half x = 0.5 * x" & LF);
       Write_Text (Main_Path,
                   "module ImgExportMain where" & LF
                   & "import ImgExportLib" & LF
@@ -575,7 +709,7 @@ package body Leander.Tests.Foreign_Exports is
             Check_Export (Env, "corner", "ImgExportLib",
                           "Int -> [(Int,Int)]");
             Test ("foreign export images: no others",
-                  Env.Foreign_Export_Names'Length = 2);
+                  Env.Foreign_Export_Names'Length = 3);
          end;
 
          --  The bindings came from the images, and still force their
@@ -589,6 +723,11 @@ package body Leander.Tests.Foreign_Exports is
                "times" & LF, To_String (Recorded));
          Test ("foreign export images: an imported export's call",
                "", Call_Failure (H, "corner", [Skit.To_Object (3)]));
+         Test ("foreign export images: a call with a double", "1.25",
+               Leander.Values.Image
+                 (Leander.Calls.Call
+                      (H, Leander.Calls.Find (H, "half", "Double -> Double"),
+                       [Leander.Values.To_Value (2.5)])));
          H.H.Set_IO (Leander.IO.Local_IO);
          H.Close;
       end;

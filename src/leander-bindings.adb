@@ -26,9 +26,9 @@ package body Leander.Bindings is
    --  A type kept in a container, which needs a default.
 
    type Use_Kind is
-     (Int_Use, Bool_Use, Char_Use, Text_Use, Unit_Use, Named_Use);
-   --  How a Haskell type is written in Ada: Integer, Boolean, Character,
-   --  a string, no value, or one of the binding's own types.
+     (Int_Use, Double_Use, Bool_Use, Char_Use, Text_Use, Unit_Use, Named_Use);
+   --  How a Haskell type is written in Ada: Integer, Long_Float, Boolean,
+   --  Character, a string, no value, or one of the binding's own types.
 
    type Ada_Use is
       record
@@ -97,6 +97,8 @@ package body Leander.Bindings is
          --  Every name the package declares, in lower case.
          Unbounded : Boolean := False;
          --  Whether the package uses Ada.Strings.Unbounded.
+         Floating : Boolean := False;
+         --  Whether the package passes Doubles.
       end record;
 
    type Body_Text is
@@ -111,6 +113,12 @@ package body Leander.Bindings is
    NL : constant String := [1 => Character'Val (10)];
 
    Max_Line : constant := 79;
+
+   Unchecked_Floats : constant String :=
+                        "   pragma Validity_Checks (Off);" & NL
+                        & "   --  A Double may be an infinity or a NaN,"
+                        & " which is invalid data to" & NL
+                        & "   --  GNAT's -gnatVf." & NL & NL;
 
    procedure Error (Message : String)
      with No_Return;
@@ -265,6 +273,8 @@ package body Leander.Bindings is
       case Use_Of.Kind is
          when Int_Use =>
             return "Integer";
+         when Double_Use =>
+            return "Long_Float";
          when Bool_Use =>
             return "Boolean";
          when Char_Use =>
@@ -421,6 +431,7 @@ package body Leander.Bindings is
                Read : constant String :=
                         (case Kind.Result.Kind is
                             when Int_Use => "LV.To_Integer (Result)",
+                            when Double_Use => "LV.To_Double (Result)",
                             when Bool_Use => "LV.To_Boolean (Result)",
                             when Char_Use => "LV.To_Character (Result)",
                             when Text_Use => "LV.To_String (Result)",
@@ -554,6 +565,8 @@ package body Leander.Bindings is
          case Use_Of.Kind is
             when Int_Use =>
                return "LV.To_Integer (" & Source & ")";
+            when Double_Use =>
+               return "LV.To_Double (" & Source & ")";
             when Bool_Use =>
                return "LV.To_Boolean (" & Source & ")";
             when Char_Use =>
@@ -580,7 +593,7 @@ package body Leander.Bindings is
       is
       begin
          case Use_Of.Kind is
-            when Int_Use | Bool_Use | Char_Use =>
+            when Int_Use | Double_Use | Bool_Use | Char_Use =>
                return "LV.To_Value (" & Source & ")";
             when Text_Use =>
                return "LV.To_Value (SU.To_String (" & Source & "))";
@@ -596,6 +609,9 @@ package body Leander.Bindings is
       Append (Result, "with Leander.Values;" & NL & NL);
       Append (Result,
               "package body " & To_String (G.Package_Name) & " is" & NL & NL);
+      if G.Floating then
+         Append (Result, Unchecked_Floats);
+      end if;
       Append (Result, "   package LV renames Leander.Values;" & NL);
       if G.Unbounded then
          Append (Result, "   package SU renames Ada.Strings.Unbounded;" & NL);
@@ -1065,7 +1081,7 @@ package body Leander.Bindings is
    is
 
       function Is_Field (Field : Type_Ref) return Boolean
-      is (Type_Name (Field) in "Int" | "Bool" | "Char"
+      is (Type_Name (Field) in "Int" | "Double" | "Bool" | "Char"
           or else (Is_List (Field) and then Type_Name (Field.Right) = "Char"));
       --  Whether a record can have a field of type Field.
 
@@ -1079,6 +1095,9 @@ package body Leander.Bindings is
          begin
             if Image = "Int" then
                return (Int_Use, 0);
+            elsif Image = "Double" then
+               G.Floating := True;
+               return (Double_Use, 0);
             elsif Image = "Bool" then
                return (Bool_Use, 0);
             elsif Image = "Char" then
@@ -1116,15 +1135,16 @@ package body Leander.Bindings is
                Array_Name : constant String :=
                               (if Helper /= "" then Helper
                                else (case Element.Kind is
-                                        when Int_Use   => "Integer_Array",
-                                        when Bool_Use  => "Boolean_Array",
-                                        when Char_Use  => "Character_Array",
-                                        when Text_Use  => "String_Array",
-                                        when Named_Use =>
+                                        when Int_Use    => "Integer_Array",
+                                        when Double_Use => "Long_Float_Array",
+                                        when Bool_Use   => "Boolean_Array",
+                                        when Char_Use   => "Character_Array",
+                                        when Text_Use   => "String_Array",
+                                        when Named_Use  =>
                                           To_String
                                             (G.Named (Element.Index).Name)
                                           & "_Array",
-                                        when Unit_Use  => ""));
+                                        when Unit_Use   => ""));
             begin
                return Register
                  (G, Array_Name, Array_Type, T, Use_Vectors.Empty_Vector,
@@ -1176,6 +1196,9 @@ package body Leander.Bindings is
       end if;
       Append (Result, "with Leander.Calls;" & NL & NL);
       Append (Result, "package " & Name & " is" & NL & NL);
+      if G.Floating then
+         Append (Result, Unchecked_Floats);
+      end if;
       Append (Result,
               "   subtype Name_Array is Leander.Calls.Name_Array;" & NL);
 

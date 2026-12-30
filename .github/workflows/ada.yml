@@ -62,14 +62,15 @@ jobs:
     - name: Build and run a host on generated bindings
       # leander --ada-binding writes packages that compile under Leander's
       # own warnings and style checks, and call a script correctly (ADR
-      # 0004, section 5): one from a specification, and one from a fixed
-      # program.
+      # 0004, section 5): one from a specification, one from a fixed
+      # program, and one from a fixed program that passes Doubles.
       run: |
         B=share/leander/tests/bindings
         G=tests/binding/generated
         ./bin/leander --ada-binding=$B/TrellisHost.hs \
           --package=Trellis_Host_Binding --output=$G
         ./bin/leander --ada-binding=$B/Script.hs --output=$G
+        ./bin/leander --ada-binding=$B/Meter.hs --output=$G
         alr exec -- gprbuild -P tests/binding/binding_test.gpr
         ./bin/binding_test
 
